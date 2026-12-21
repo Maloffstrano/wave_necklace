@@ -25,6 +25,7 @@
 #include "FreeSans12pt7b.h"
 #include "SideView.h"
 #include "PoolView.h"
+#include "NameLabel.h"
 #include "Scale.h"
 #include <Preferences.h>
 
@@ -84,6 +85,8 @@ Preferences settings;
 // blend from whatever is showing.
 // New ones go at the end: the saved choice is an index into this list.
 const Material *const MATERIALS[] = {&WATER, &MERCURY, &LAVA, &HONEY};
+const char *const MATERIAL_NAMES[] = {"Water", "Mercury", "Lava", "Honey"};  // shown after a swipe
+NameLabel nameLabel;
 const int MATERIAL_COUNT = sizeof(MATERIALS) / sizeof(MATERIALS[0]);
 const float MATERIAL_BLEND_S = 1.5f;
 int materialIndex = 0;        // the chosen material
@@ -341,6 +344,7 @@ void renderWaveStrip(uint16_t *pixels, int16_t y0, int16_t rows, void *) {
       }
     }
   }
+  nameLabel.compose(pixels, y0, rows);
   renderCpuUs += micros() - start;
 }
 
@@ -378,6 +382,7 @@ void waveFrame(const Motion &m, bool motionOk, float jolt, uint32_t t0) {
     water.update(screenGravityX(m), screenGravityY(m), dt, jolt);
   }
   if (showFpsLabel || showModelLabel) updateFpsLabel();
+  nameLabel.update();
 
   uint32_t t1 = micros();
   renderCpuUs = 0;
@@ -427,6 +432,7 @@ void readFinger() {
   if (!fingerSwiped && held < SWIPE_MS && abs(dx) > SWIPE_PX && abs(dx) > 2 * abs(dy)) {
     fingerSwiped = true;
     chooseMaterial(materialIndex + (dx > 0 ? 1 : -1), false);  // right: next, left: previous
+    nameLabel.show(MATERIAL_NAMES[materialIndex]);
     settings.putUChar("material", materialIndex);
   }
   if (fingerMoved || held < DIM_HOLD_MS) return;
@@ -475,6 +481,7 @@ void setup() {
     Serial.println("Canvas allocation failed");
     while (true) delay(1000);
   }
+  if (!nameLabel.begin()) Serial.println("Name label allocation failed (no labels)");
   water.begin();
   pool.begin();
 

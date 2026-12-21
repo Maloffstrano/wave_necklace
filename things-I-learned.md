@@ -783,3 +783,7 @@ Honey was the thickest yet: waves at about a fifth of water's speed, heavy dampi
 
 - **Colour distance matters more than each colour alone.** Honey and lava each looked fine, but side by side they were too close. Honey moved toward yellow (more green in its gold), lava toward red; the user: "Lava also looks hotter now."
 - **Check which model is on before tuning.** Honey first seemed to slosh a lot: the bowl had been switched to the old "classic" flat tank by a PWR press on the diagnostics screen. In the bowl model it was right. The diagnostics screen shows the model.
+
+### A name for each liquid
+
+With four liquids, a swipe now shows the liquid's name for a moment near the USB-C edge: white serif italic letters with a soft shadow, the liquid showing through around them. It pops in, stays a second and fades. The user first thought the fade was too fast, then decided it was right: "once you're used to the liquids, it's nice to get the text out of the way." Emoji pictograms were considered (wave, volcano, honey pot, and a thermometer for mercury), but a word is clearer in a one-second glance, and mercury has no obvious picture.

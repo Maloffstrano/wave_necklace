@@ -137,6 +137,20 @@ const float QUIET_BEFORE_DROPS = 3.0f;  // s without splashes or real motion bef
 const float ACTIVE_BOOST = 0.02f;     // g: a motion boost above this counts as real motion
 const float STILL_FLOW = 6.0f;        // px/s: every cell's flow below this counts as still
 const float STILL_BEFORE_DROPS = 2.0f;  // s the water must stay still before a drop
+// Desk mode (setDeskMode, on USB power): visible drips fall from the top of
+// the bowl and ripple where they land, and now and then the water gets a push
+// that starts its slow side-to-side slosh, like a nudge to the stand.
+// Drips have a size and a mass: 1x1 (mass 1), 1x2 tall (mass 2), 2x2 (mass 4).
+// The ripple grows with mass; heavier ones are rarer (chance ~ 1/mass). (A
+// 2x1 wide drip couldn't be told from the tall one on the screen: dropped.)
+const float DESK_DRIP_MIN = 7.0f;      // s between drips, at least...
+const float DESK_DRIP_MAX = 10.0f;     // ...and at most (every liquid)
+const float DESK_DRIP_RIPPLE = 0.75f;  // ripple per unit of mass = Material::dropStrength x this
+const bool DESK_DRIP_TEST = false;     // testing: a drip every 2 s, cycling through the three shapes
+const float DESK_SLOSH_MIN = 20.0f;    // s between pushes, at least...
+const float DESK_SLOSH_MAX = 45.0f;    // ...and at most
+const float DESK_SLOSH_LOW = 0.3f;     // push = Material::maxSplash x 0.3 .. 0.8
+const float DESK_SLOSH_HIGH = 0.8f;
 // The drop itself stays invisible; where it lands, the surface flashes with
 // foam (bright at the impact, some either side), which floats off with the
 // ripples and fades (Material::foamFadeTime).
@@ -566,6 +580,19 @@ void SideView::updateParticles(float dt) {
     if (p.vv < 0 && p.v < surface) {
       int cell = (int)((p.u + RADIUS) / DX + 0.5f);
       if (cell >= 0 && cell < N) foam_[cell] = fmaxf(foam_[cell], m_.landingFoam);
+      if (p.kind == 4 && cell >= 1 && cell < N - 1) {
+        // A drip: a ripple and a flash of foam where it lands, by its mass.
+        static const int MASS[3] = {1, 2, 4};
+        int mass = MASS[p.shape < 3 ? p.shape : 0];
+        kickFlow(cell, (random01() < 0.5f ? -1 : 1) * m_.dropStrength * DESK_DRIP_RIPPLE * mass);
+        int spread = mass >= 4 ? 2 : 1;
+        for (int c = cell - 1 - spread; c <= cell + spread; c++) {
+          if (c < 0 || c >= N) continue;
+          float f = (c == cell - 1 || c == cell) ? DROP_FOAM : DROP_FOAM_SIDE;
+          if (mass == 1) f *= 0.6f;
+          if (foam_[c] < f) foam_[c] = f;
+        }
+      }
       returnWater(p.u, p.vol);
       p.vol = 0;
       p.kind = 3;
@@ -603,6 +630,21 @@ void SideView::prepareParticles() {
     } else if (p.kind == 3) {
       d.r = (uint8_t)((p.life > m_.fleckLife / 2 ? 2 : 1) * SCALE);  // shrinks as it fades
       d.color = dropletColor;
+    } else if (p.kind == 4) {
+      // A drip: 1x1 and 2x2 are one round dot (small, big); 1x2 is two
+      // small dots one above the other, along the water's own up (so a tall
+      // drip stays tall when the board tilts).
+      d.color = dropletColor;
+      uint8_t unit = (uint8_t)(1 * SCALE + 0.5f);
+      d.r = p.shape == 2 ? (uint8_t)(2 * SCALE + 0.5f) : unit;
+      if (p.shape == 1 && dotCount_ < MAX_DOTS) {
+        float step = 2 * SCALE;  // one unit apart
+        float ox = -downX_ * step, oy = -downY_ * step;  // up
+        Dot &e = dots_[dotCount_++];
+        e = d;
+        e.x = (int16_t)(d.x + ox);
+        e.y = (int16_t)(d.y + oy);
+      }
     } else {
       d.r = (uint8_t)((1 + (k & 1)) * SCALE);
       d.color = dropletColor;
@@ -705,6 +747,31 @@ void SideView::update(float gx, float gy, float dt, float jolt) {
         float f = (c == j - 1 || c == j) ? DROP_FOAM : DROP_FOAM_SIDE;
         if (foam_[c] < f) foam_[c] = f;
       }
+    }
+  }
+
+  if (desk_) {
+    // Drips: from just under the top of the bowl, falling from rest.
+    dripTimer_ -= dt;
+    if (dripTimer_ <= 0) {
+      dripTimer_ = DESK_DRIP_TEST ? 2.0f : DESK_DRIP_MIN + (DESK_DRIP_MAX - DESK_DRIP_MIN) * random01();
+      float u = (random01() * 2 - 1) * RADIUS * 0.5f;
+      emit(u, sqrtf(RADIUS * RADIUS - u * u) - 4, 0, 0, 4, 3.0f);
+      // Its shape, chance ~ 1/mass: 1x1 4/7, 1x2 2/7, 2x2 1/7.
+      float r = random01() * 7;
+      int slot = (nextParticle_ + MAX_PARTICLES - 1) % MAX_PARTICLES;  // the one just emitted
+      static uint8_t testShape = 0;
+      if (particles_[slot].kind == 4) {
+        particles_[slot].shape = DESK_DRIP_TEST ? testShape++ % 3 : r < 4 ? 0 : r < 6 ? 1 : 2;
+      }
+    }
+    // Now and then a push: the bowl's slowest slosh (one half-wave across).
+    sloshTimer_ -= dt;
+    if (sloshTimer_ <= 0) {
+      sloshTimer_ = DESK_SLOSH_MIN + (DESK_SLOSH_MAX - DESK_SLOSH_MIN) * random01();
+      float amp = m_.maxSplash * (DESK_SLOSH_LOW + (DESK_SLOSH_HIGH - DESK_SLOSH_LOW) * random01());
+      if (random01() < 0.5f) amp = -amp;
+      for (int j = 1; j < N; j++) kickFlow(j, amp * sinf(PI * j / N));
     }
   }
 

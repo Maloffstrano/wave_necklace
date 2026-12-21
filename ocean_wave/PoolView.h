@@ -37,6 +37,9 @@ class PoolView {
   void touch(int16_t x, int16_t y);
   void release() { touching_ = false; }
 
+  // Desk mode (on USB power): a drip lands somewhere now and then.
+  void setDeskMode(bool on) { desk_ = on; }
+
   // NecklaceBoard::StripRenderer: pass the PoolView as ctx.
   static void renderStrip(uint16_t *pixels, int16_t y0, int16_t rows, void *ctx);
 
@@ -64,6 +67,8 @@ class PoolView {
   float k_ = 0;                   // wave equation coefficient from the ripple speed
   float stepTimer_ = 0;
   float bloopTimer_ = 0;          // s until the next gas bubble (lava)
+  bool desk_ = false;
+  float dripTimer_ = 2.0f;        // desk mode: s until the next drip
   float settleTimer_ = 0;         // s left in which bumps are ignored
   float touchQuiet_ = 0;          // s left in which bumps are ignored after a tap
   float pendingJolt_ = 0;         // last frame's jolt, held back one frame

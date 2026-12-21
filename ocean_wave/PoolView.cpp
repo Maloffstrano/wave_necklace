@@ -151,6 +151,12 @@ void PoolView::reset() {
   bloopTimer_ = m_.dropInterval;
 }
 
+// Desk mode (on USB power): a drip now and then, as in the side view: mass
+// 1, 2 or 4 (chance 4/7, 2/7, 1/7), a deeper and wider dimple the heavier it is.
+static const float DESK_DRIP_MIN = 7.0f, DESK_DRIP_MAX = 10.0f;  // s between drips
+static const float DESK_DRIP_DROP = 0.3f;   // dimple per unit of mass = Material::touchDrop x this
+static const bool DESK_DRIP_TEST = false;   // testing: a drip every 2 s, cycling mass 1, 2, 4
+
 void PoolView::drop(float cx, float cy, float radius, float strength) {
   // A smooth bump (cosine shaped), so it doesn't excite grid-sized noise.
   int r = (int)ceilf(radius);
@@ -250,6 +256,19 @@ void PoolView::update(float dt, float jolt, float gx, float gy) {
     }
   }
 
+
+  if (desk_) {
+    dripTimer_ -= dt;
+    if (dripTimer_ <= 0) {
+      dripTimer_ = DESK_DRIP_TEST ? 2.0f : DESK_DRIP_MIN + (DESK_DRIP_MAX - DESK_DRIP_MIN) * random01();
+      float pick = random01() * 7;
+      int mass = pick < 4 ? 1 : pick < 6 ? 2 : 4;
+      static uint8_t testShape = 0;
+      if (DESK_DRIP_TEST) mass = (const int[]){1, 2, 4}[testShape++ % 3];
+      float a = random01() * 2 * PI, r = sqrtf(random01()) * (RADIUS_CELLS - 6);
+      drop(CENTRE + r * cosf(a), CENTRE + r * sinf(a), 2.0f + 0.25f * mass, m_.touchDrop * DESK_DRIP_DROP * mass);
+    }
+  }
 
   stepTimer_ += dt;
   const float stepDt = 1.0f / STEP_RATE;

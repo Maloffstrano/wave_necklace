@@ -35,6 +35,11 @@ class SideView {
   // sudden change in acceleration since the last update, in g (any direction).
   void update(float gx, float gy, float dt, float jolt = 0);
 
+  // Desk mode (on USB power, e.g. in a stand): drips fall from the top of
+  // the bowl now and then, and every so often the water gets a gentle push,
+  // so it stays alive without being touched.
+  void setDeskMode(bool on) { desk_ = on; }
+
   // Lean of the screen away from vertical, in degrees (smoothed): leaning
   // back raises the water level, as if looking into the bowl from above.
   void setLean(float leanDeg);
@@ -100,6 +105,9 @@ class SideView {
   float slowSide_ = 0;          // slowly smoothed sideways push, g (for the sensitivity boost)
   float swell_ = 0, swellTarget_ = 0, swellTimer_ = 0;  // ambient swell, g
   float dropTimer_ = 1.0f;      // s until the next random disturbance
+  bool desk_ = false;           // desk mode (setDeskMode)
+  float dripTimer_ = 2.0f;      // desk mode: s until the next drip
+  float sloshTimer_ = 15.0f;    // desk mode: s until the next push
   float quietTime_ = 0;         // s since the last splash or real motion
   float stillTime_ = 0;         // s the water has been visibly still
   float damping_ = 0.9f;        // current damping, 1/s (rises when the water churns)
@@ -111,7 +119,8 @@ class SideView {
     float u, v;    // position in the water frame (px): u across, v up
     float vu, vv;  // velocity, px/s
     float life;    // seconds left
-    uint8_t kind;  // 0 = dead, 1 = curl sheet, 2 = droplet, 3 = fleck riding the surface
+    uint8_t kind;  // 0 = dead, 1 = curl sheet, 2 = droplet, 3 = fleck riding the surface, 4 = drip
+    uint8_t shape; // drips: 0 = 1x1, 1 = 1x2 (tall), 2 = 2x2; mass 1, 2, 4
     float vol;     // bowl model: water this piece carries (px^2), returned when it lands
   };
   static constexpr int MAX_PARTICLES = 480;
@@ -119,7 +128,8 @@ class SideView {
   int nextParticle_ = 0;
   // Screen-space copy for rendering
   struct Dot { int16_t x, y; uint8_t r; uint16_t color; };
-  Dot dots_[MAX_PARTICLES];
+  static constexpr int MAX_DOTS = MAX_PARTICLES + 16;  // tall drips take two dots
+  Dot dots_[MAX_DOTS];
   int dotCount_ = 0;
 
   // Per-frame render data, one entry per 1 screen px step across the bowl (u).

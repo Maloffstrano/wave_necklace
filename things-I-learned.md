@@ -795,3 +795,11 @@ Each board can show a short personal line when it's switched on: typed out lette
 - **Keeping it private in a public repo:** the lines live in a file git ignores. The build script puts one into a build only when asked (`FOR=...`), and the board saves it in its own settings, so later builds, by anyone, keep it without knowing what it says.
 - **Pacing:** the first try showed a word every quarter second with a 2 s hold, "too fast on all counts". A character every quarter second (a typewriter) with a 5 s hold felt right.
 - **Only on power-up:** the chip records why it started (power on, reset, crash, flashing), so flashing new software doesn't replay it.
+
+## Charging mode: a desk toy (2026-12-21)
+
+The 1.75's power chip says when USB power is present, so on a charger the necklace becomes a desk toy. Drips fall from the top of the bowl and ripple where they land; every 20 to 45 seconds the water gets a gentle push, as if someone brushed the stand; the screen never rests (there's no battery to save); and plugging in or out shows "Charging 64%" or "Battery 64%" for a moment.
+
+- **"The visible drops are really satisfying."** The first ones came every couple of seconds, too often; one every 7 to 10 seconds is calmer.
+- **Drops with mass** were the user's idea: small, tall and big drips (mass 1, 2 and 4), the heavier landing harder and coming more rarely (chance in proportion to 1/mass). A wide drop was tried too, but on the screen it couldn't be told from the tall one, so it went. In the top-down pool the drips can't be seen falling, but their dimples come in three sizes.
+- **Testing trick:** a temporary switch made a drip every 2 seconds, cycling through the sizes in order, so each could be checked in every liquid in a minute instead of waiting for chance.

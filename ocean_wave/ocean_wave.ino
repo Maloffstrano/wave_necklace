@@ -143,6 +143,7 @@ const uint32_t REST_FADE_MS = 3000;   // ...then fade out over this
 const uint32_t WAKE_FADE_MS = 300;    // fade back in on waking
 const float REST_JOLT = 0.08f;        // g: a bump bigger than this counts as activity (typing nearby is ~0.07)
 uint32_t lastActivityMs = 0;
+bool deskMode = false;  // on USB power (updatePower): drips, the odd slosh, and no rest (no battery to save)
 uint32_t wakeMs = 0;
 uint32_t wakeFadeMs = WAKE_FADE_MS;   // the current fade-in (longer after the dedication)
 bool resting = false;
@@ -172,7 +173,7 @@ void updateBacklight() {
 // Called every frame: keeps track of activity, and enters or leaves rest.
 void updateRest(float jolt, bool touched) {
   uint32_t now = millis();
-  bool active = touched || jolt > REST_JOLT || !poolMode || screen == Screen::Diagnostics;
+  bool active = touched || jolt > REST_JOLT || !poolMode || screen == Screen::Diagnostics || deskMode;
   if (active) {
     if (resting) {
       resting = false;
@@ -226,7 +227,19 @@ void updatePower() {
   static uint32_t last = 0;
   if (last && millis() - last < 1000) return;
   last = millis();
+  bool hadUsb = power.usb, first = !power.known;
   power = readPower();
+  // Plugged in or unplugged (with a battery): say so, like a liquid's name.
+  if (!first && power.known && power.battery && power.usb != hadUsb) {
+    char buf[24];
+    if (power.usb) snprintf(buf, sizeof(buf), power.charged ? "Full" : "Charging %d%%", power.percent);
+    else snprintf(buf, sizeof(buf), "Battery %d%%", power.percent);
+    nameLabel.show(buf);
+  }
+  // Desk mode while on USB power (charging or full): drips and the odd slosh.
+  deskMode = power.known && power.usb;
+  water.setDeskMode(deskMode);
+  pool.setDeskMode(deskMode);
 }
 
 // e.g. "battery 87%  3.98 V  charging"

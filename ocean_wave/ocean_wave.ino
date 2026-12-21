@@ -477,10 +477,7 @@ void setup() {
   int saved = settings.getUChar("material", settings.getBool("lava", false) ? 2 : 0);
   if (saved >= MATERIAL_COUNT) saved = 0;
   chooseMaterial(saved, true);  // straight there, no blend at boot
-  // Always the bowl model. The classic flat tank is still in SideView for
-  // comparisons (setBowlModel(false)); a PWR press used to switch it, saved as
-  // "bowl", which is cleared here.
-  water.setBowlModel(true);
+  // A PWR press used to switch to an older water model, saved as "bowl": clear it.
   if (settings.isKey("bowl")) settings.remove("bowl");
 
   NecklaceBoard::setBacklight(brightness);

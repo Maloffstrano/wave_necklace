@@ -18,9 +18,7 @@ struct Rgb {
 struct Material {
   // ---- Side view: the wave model ----
   float waveSpeed;        // px/s: how fast waves cross the bowl (the hub, see above)
-  float depth;            // px: effective depth in the wave equation (with waveSpeed sets G)
   float damping;          // 1/s: how quickly sloshing dies down
-  float smoothing;        // numerical diffusion per substep: damps grid-sized ripples
   float sensitivity;      // boost for small quick motions = this * sqrt(|change| in g)
   float swellAmplitude;   // g: lazy drifting push, so still water isn't frozen
   float dropStrength;     // px/s of flow from an ambient drop in still water

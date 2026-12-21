@@ -18,7 +18,7 @@ Material Material::mix(const Material &a, const Material &b, float t) {
 // Water: slow and stately (the tuning history is in things-I-learned.md).
 const Material WATER = {
     // wave model
-    .waveSpeed = 165, .depth = 100, .damping = 0.9f, .smoothing = 0.06f,
+    .waveSpeed = 165, .damping = 0.9f,
     .sensitivity = 0.35f, .swellAmplitude = 0.012f, .dropStrength = 30,
     .dropInterval = 1.8f, .bloopSpeed = 0,
     // splashes
@@ -41,13 +41,13 @@ const Material WATER = {
 };
 
 // Lava: thick, slow and glowing. Waves at about 0.4x water's speed, so (see
-// the rules of thumb) splash strength scales down with it; heavy damping and
-// smoothing make it gloopy. No spray: the curl is a few fat, slow blobs that
+// the rules of thumb) splash strength scales down with it; heavy damping
+// makes it gloopy. No spray: the curl is a few fat, slow blobs that
 // stick to the wall and plop back. Hot (bright) just under the surface,
 // deepening to dark red.
 const Material LAVA = {
     // wave model
-    .waveSpeed = 70, .depth = 100, .damping = 2.5f, .smoothing = 0.2f,
+    .waveSpeed = 70, .damping = 2.5f,
     .sensitivity = 0.25f, .swellAmplitude = 0.006f, .dropStrength = 10,
     .dropInterval = 4.0f, .bloopSpeed = 130,
     // splashes
@@ -77,7 +77,7 @@ const Material LAVA = {
 // silver near the surface; in the pool, ripples are lit strongly like a mirror.
 const Material MERCURY = {
     // wave model
-    .waveSpeed = 200, .depth = 100, .damping = 1.6f, .smoothing = 0.1f,
+    .waveSpeed = 200, .damping = 1.6f,
     .sensitivity = 0.3f, .swellAmplitude = 0.008f, .dropStrength = 25,
     .dropInterval = 2.5f, .bloopSpeed = 0,
     // splashes
@@ -99,8 +99,8 @@ const Material MERCURY = {
 };
 
 // Honey: the thickest of all. Waves at about 0.2x water's speed (lava is
-// 0.4x), so splash strength drops with it (rules of thumb); very heavy damping,
-// smoothing and low sensitivity make it slump rather than slosh. Sticky: the curl is a fat ribbon
+// 0.4x), so splash strength drops with it (rules of thumb); very heavy damping
+// and low sensitivity make it slump rather than slosh. Sticky: the curl is a fat ribbon
 // that stretches into a thin strand, clings to the glass (high friction, no
 // bounce) and slides back slowly. No foam or spray: the surface is a glossy
 // highlight. Translucent amber: light passes through the thin top layer, so
@@ -108,7 +108,7 @@ const Material MERCURY = {
 // tap leaves a slow dimple that barely spreads.
 const Material HONEY = {
     // wave model
-    .waveSpeed = 35, .depth = 100, .damping = 5.5f, .smoothing = 0.3f,
+    .waveSpeed = 35, .damping = 5.5f,
     .sensitivity = 0.07f, .swellAmplitude = 0.0015f, .dropStrength = 6,
     .dropInterval = 5.0f, .bloopSpeed = 0,
     // splashes

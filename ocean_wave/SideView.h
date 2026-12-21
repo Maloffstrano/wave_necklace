@@ -27,12 +27,6 @@ class SideView {
   // blending between materials.
   void setMaterial(const Material &m);
 
-  // Which water model runs (shared rendering, curl and materials):
-  //   classic: a flat-bottomed rectangular tank, the circle only a mask
-  //   bowl: the circle is the container; water runs up the curved wall
-  void setBowlModel(bool on);
-  bool bowlModel() const { return bowl_; }
-
   // Calm water: clears all waves and foam.
   void reset();
 
@@ -64,7 +58,6 @@ class SideView {
   static constexpr float DX = 2 * RADIUS / (N - 1);  // 4 px between cells
   static constexpr float SCREEN_R = NecklaceBoard::WIDTH / 2.0f;  // bowl radius on screen, px
 
-  void step(float dt, float aSide);
   void stepBowl(float dt, float aSide);
   void syncBowl();                      // bowl state -> h_ and q_ (used by everything else)
   void fillBowl();                      // keep the bowl's volume at the current level
@@ -76,7 +69,6 @@ class SideView {
   void emit(float u, float v, float vu, float vv, uint8_t kind, float life, float vol = 0);
   void returnWater(float u, float vol);  // bowl model: a piece's water rejoins the body
   void emitBowlCurl(int side, float dt); // bowl model: water climbing past the equator
-  void emitWallCurl(int side, float dt);
   void emitCrestSpray(float dt);
   void consumeWallFoam(int side);  // a forming curl sweeps up the foam at its wall
   void updateParticles(float dt);
@@ -87,11 +79,9 @@ class SideView {
   void render(uint16_t *pixels, int16_t y0, int16_t rows) const;
 
   Material m_ = WATER;  // the fluid
-  float g_ = 0;         // wave model gravity, from m_ (waveSpeed^2 / depth)
   float gBowl_ = 0;     // the bowl model's gravity (waveSpeed at the centre at rest)
 
   // Bowl model state: one column of water per cell, standing on the round floor.
-  bool bowl_ = false;
   float bed_[N] = {};   // floor height at each cell (the circle), px
   float dep_[N] = {};   // water depth above the floor, px (0 = dry)
   float mom_[N] = {};   // momentum: depth * flow speed

@@ -1,16 +1,11 @@
 // SideView: water sloshing in the round "fish bowl", seen from the side.
 //
 // ---- The physics ----
-// Linearized 1D shallow-water equations on a staggered grid: the standard
-// approach for sloshing in a container.
-//   - 91 cells across the bowl, 4 px apart, each storing the surface height h
-//   - between neighbouring cells sits a horizontal flow velocity q, fixed at
-//     zero at both walls
-//   - each substep:  q += dt * (-G * dh/du + a_side)   flow speeds up downhill
-//                                                      and with a sideways push
-//                    h -= dt * DEPTH * dq/du           water moves between cells
-// Volume is conserved exactly, waves travel at c = sqrt(G * DEPTH) and
-// reflect off the walls, and a steady sideways push settles into a tilted
+// The circle is the container: 1D shallow-water equations over the round
+// floor (the "bowl model", explained in full below): 91 columns of water
+// across the bowl, 4 px apart, each with a depth and a momentum. Waves travel
+// at sqrt(G * depth), reflect off the curved walls, run up them and, past the
+// equator, leave as the curl. A steady sideways push settles into a tilted
 // surface. That's sloshing, with no special cases.
 //
 // ---- Where the sloshing comes from ----
@@ -32,7 +27,8 @@
 
 // ---- How the fluid's tuning (Material.h) fits together ----
 // (The full version, with a table, is in things-I-learned.md.)
-// waveSpeed is the hub: G = waveSpeed^2 / depth.
+// waveSpeed is the hub: G = waveSpeed^2 / CENTRE_DEPTH (the speed at the
+// bowl's centre at rest).
 //   - Tilting: the sideways push is scaled by G, so how far the surface tilts
 //     does NOT depend on waveSpeed. sensitivity and swellAmplitude (in g)
 //     behave the same at any speed.
@@ -47,7 +43,6 @@
 //       crest spray (sprayMinRise) and whipped-up foam (flow * foamFlowGain) fade
 //   - STILL_FLOW (when drops may start) is a flow speed: slower waves count as
 //     "still" sooner.
-//   - SUBSTEP must keep waveSpeed * SUBSTEP / DX well below 1 (now 0.17).
 // Independent of waveSpeed:
 //   - damping (settling time in seconds; slower waves cross the bowl fewer
 //     times before they settle, so they feel heavier)
@@ -79,10 +74,8 @@ const float LEAN_RISE_START = 40.0f;  // degrees: normal wear (+26..+34) stays u
 const float LEAN_RISE_END = 80.0f;    // degrees
 const float FULL_LEVEL = 195.0f;      // px: above the rim (180), so the bowl is full before the pool takes over
 const float GRAVITY_SMOOTHING = 0.35f;  // s: how long the water takes to follow a new "down"
-const float SUBSTEP = 1.0f / 240.0f;  // s: keeps waveSpeed * dt / dx well below 1 (stable)
-const float MAX_HEIGHT = 150.0f;      // clamp so extreme shakes can't blow up
 
-// ---- The bowl model (setBowlModel) ----
+// ---- The bowl model ----
 // The circle is the container. Each cell is a column of water standing on
 // the round floor (bed = -sqrt(R^2 - u^2)); near the walls the floor curves
 // up, the water gets shallow, and can run out (dry). These are the full
@@ -103,7 +96,7 @@ const int MAX_BOWL_SUBSTEPS = 48;
 const float MAX_FLOW_SPEED = 700.0f;  // px/s: cap for thin films near the shoreline
 // The bowl's numerical method already smooths the water a little every step
 // (that's what keeps the moving shoreline stable), so it needs less damping
-// than classic for the same liveliness. Halving it roughly doubles how much
+// than the old flat-tank model for the same liveliness. Halving it roughly doubles how much
 // water a slosh sends past the equator (measured in a simulation).
 const float BOWL_DAMPING_SCALE = 0.5f;
 // The curl in the bowl model: above the equator the wall curves back over the
@@ -118,7 +111,7 @@ const float BOWL_DAMPING_SCALE = 0.5f;
 // in a firm swing, ~140 in a hard jolt, ~350 in violent shaking.
 const float CURL_PIECE_WATER = 4.0f;  // px^2 of water per curl piece (the jet is a thin sheet)
 const float BOWL_MIN_LAUNCH = 100.0f; // px/s: slow overflow still plops off the wall
-const float BOWL_LAUNCH_BOOST = 1.5f; // extra on top of Material::curlSpeedGain (the bowl's edge climbs slower than classic's wall rise)
+const float BOWL_LAUNCH_BOOST = 1.5f; // extra on top of Material::curlSpeedGain (tuned for the old flat tank, where the wall rise was faster)
 const float CLIMB_SMOOTHING = 0.03f;  // s
 const int OVERHANG_CELLS = 4;         // outermost cells checked for water above the wall
 // Numerical diffusion (Material::smoothing): each substep nudges every cell
@@ -184,7 +177,6 @@ const float TURBULENT_DAMPING = 2.5f; // 1/s extra (churning water loses energy 
 //     the curve (speed^2 / R < the part of gravity pulling it off). That
 //     detachment is the curl.
 //   - Landing pieces become flecks riding the surface, then fade.
-const float CURL_MIN_HEIGHT = -25.0f;    // px: contact point must be above this (v)
 const int MAX_SPRAY_PER_FRAME = 1;       // across the whole surface
 // A forming curl sweeps up the foam near its wall (the rising water carries
 // it into the curl). Otherwise old foam and landed flecks draw a white line
@@ -318,11 +310,11 @@ void SideView::begin() {
   }
   setMaterial(WATER);
   rngState ^= esp_random();
+  reset();  // fill the bowl to the rest level
 }
 
 void SideView::setMaterial(const Material &m) {
   m_ = m;
-  g_ = m.waveSpeed * m.waveSpeed / m.depth;  // so that waves travel at c = sqrt(G * depth)
   gBowl_ = m.waveSpeed * m.waveSpeed / CENTRE_DEPTH;  // same speed at the bowl's centre at rest
   buildColors(m);
 }
@@ -346,17 +338,8 @@ void SideView::setLean(float leanDeg) {
   restLevel_ = REST_LEVEL + (FULL_LEVEL - REST_LEVEL) * t;
 }
 
-void SideView::setBowlModel(bool on) {
-  bowl_ = on;
-  reset();
-}
-
 void SideView::kickFlow(int face, float dv) {
   if (face < 1 || face > N - 1) return;
-  if (!bowl_) {
-    q_[face] += dv;
-    return;
-  }
   // The face sits between cells face-1 and face: speed both up.
   for (int c = face - 1; c <= face; c++) {
     if (dep_[c] > WET) mom_[c] += dep_[c] * dv * 0.5f;
@@ -366,17 +349,14 @@ void SideView::kickFlow(int face, float dv) {
 void SideView::reset() {
   for (int i = 0; i < N; i++) h_[i] = foam_[i] = 0;
   for (int j = 0; j <= N; j++) q_[j] = 0;
-  if (bowl_) {
-    for (int i = 0; i < N; i++) {
-      dep_[i] = fmaxf(restLevel_ - bed_[i], 0.0f);
-      mom_[i] = 0;
-    }
-    curlWater_[0] = curlWater_[1] = 0;
-    climb_[0] = climb_[1] = 0;
-    edgeV_[0] = edgeV_[1] = restLevel_;
-    syncBowl();
-    for (int i = 0; i < N; i++) hPrev_[i] = h_[i];
+  for (int i = 0; i < N; i++) {
+    dep_[i] = fmaxf(restLevel_ - bed_[i], 0.0f);
+    mom_[i] = 0;
   }
+  curlWater_[0] = curlWater_[1] = 0;
+  climb_[0] = climb_[1] = 0;
+  edgeV_[0] = edgeV_[1] = restLevel_;
+  syncBowl();
   slowSide_ = swell_ = swellTarget_ = 0;
   quietTime_ = stillTime_ = 0;
   damping_ = m_.damping;
@@ -426,7 +406,7 @@ float SideView::surfaceAt(float u) const {
 }
 
 void SideView::returnWater(float u, float vol) {
-  if (!bowl_ || vol <= 0) return;
+  if (vol <= 0) return;
   int c = (int)((u + RADIUS) / DX + 0.5f);
   if (c < 0) c = 0;
   if (c > N - 1) c = N - 1;
@@ -449,47 +429,6 @@ void SideView::emit(float u, float v, float vu, float vv, uint8_t kind, float li
   nextParticle_ = (slot + 1) % MAX_PARTICLES;
   if (particles_[slot].kind) returnWater(particles_[slot].u, particles_[slot].vol);  // reused mid-flight
   particles_[slot] = {u, v, vu, vv, life, kind, vol};
-}
-
-void SideView::emitWallCurl(int side, float dt) {
-  // Where does the surface meet the wall on this side? The wall at height v
-  // is at |u| = sqrt(R^2 - v^2); a few iterations converge.
-  if (bowl_) {
-    emitBowlCurl(side, dt);
-    return;
-  }
-  float u = side * (RADIUS - 2);
-  float v = surfaceAt(u);
-  for (int k = 0; k < 3; k++) {
-    float w2 = RADIUS * RADIUS - v * v;
-    u = side * (w2 > 0 ? sqrtf(w2) - 2 : 0);
-    v = surfaceAt(u);
-  }
-  if (v < CURL_MIN_HEIGHT) return;
-
-  int cell = (int)((u + RADIUS) / DX + 0.5f);
-  if (cell < 0) cell = 0;
-  if (cell > N - 1) cell = N - 1;
-  float rise = rate_[cell];
-  if (rise * m_.curlSpeedGain < m_.curlMinSpeed) return;
-
-  // Tangent to the wall, pointing up: (-v, u)/R on the right, (v, -u)/R on the left.
-  float tu = side > 0 ? -v / RADIUS : v / RADIUS;
-  float tv = side > 0 ? u / RADIUS : -u / RADIUS;
-  float speed = fminf(rise * m_.curlSpeedGain, m_.curlMaxSpeed);
-  float count = rise * m_.curlEmitRate * (dt * 60);  // about the same per second at any FPS
-  int n = (int)count + (random01() < count - (int)count ? 1 : 0);
-  // Inward normal (towards the bowl centre) at the contact point.
-  float nu = -u / RADIUS, nv = -v / RADIUS;
-  for (int k = 0; k < n; k++) {
-    float depth = random01();  // 0 = against the wall, 1 = innermost
-    float s = speed * (1 - m_.curlInnerSlowdown * depth) * (0.95f + 0.1f * random01());
-    float in = 1.5f + depth * m_.curlThickness;
-    float along = random01() * 4;  // spread a little along the wall
-    emit(u + nu * in + tu * along, v + nv * in + tv * along,
-         tu * s, tv * s, 1, m_.curlLife);
-  }
-  if (n > 0) consumeWallFoam(side);
 }
 
 void SideView::consumeWallFoam(int side) {
@@ -769,54 +708,48 @@ void SideView::update(float gx, float gy, float dt, float jolt) {
     }
   }
 
-  float aSide = softClip(side + boost + swell_) * (bowl_ ? gBowl_ : g_);
+  float aSide = softClip(side + boost + swell_) * gBowl_;
 
   // Churning water loses energy faster: extra damping above CALM_RMS.
-  // (Bowl model: only where there's water; dry cells sit at the floor.)
+  // Only where there's water; dry cells sit at the floor.
   float sumSq = 0;
   int counted = 0;
   for (int i = 0; i < N; i++) {
-    if (bowl_ && dep_[i] <= WET) continue;
+    if (dep_[i] <= WET) continue;
     sumSq += h_[i] * h_[i];
     counted++;
   }
   float rms = counted ? sqrtf(sumSq / counted) : 0;
   float churn = fminf(fmaxf((rms - CALM_RMS) / (CHURN_RMS - CALM_RMS), 0.0f), 1.0f);
-  damping_ = m_.damping * (bowl_ ? BOWL_DAMPING_SCALE : 1.0f) + TURBULENT_DAMPING * churn;
+  damping_ = m_.damping * BOWL_DAMPING_SCALE + TURBULENT_DAMPING * churn;
 
   // Refill the particle budget.
   particleBudget_ = fminf(particleBudget_ + PARTICLES_PER_SECOND * dt, PARTICLE_BURST);
 
-  if (bowl_) {
-    fillBowl();
-    // Substeps sized so no wave crosses more than BOWL_CFL of a cell.
-    float amax = 1;
-    for (int i = 0; i < N; i++) {
-      if (dep_[i] <= 0) continue;
-      float a = fabsf(mom_[i] / dep_[i]) + sqrtf(gBowl_ * dep_[i]);
-      if (a > amax) amax = a;
-    }
-    int n = (int)ceilf(dt * amax / (BOWL_CFL * DX));
-    if (n < 1) n = 1;
-    if (n > MAX_BOWL_SUBSTEPS) n = MAX_BOWL_SUBSTEPS;
-    for (int k = 0; k < n; k++) stepBowl(dt / n, aSide);
-    syncBowl();
-  } else {
-    for (float t = 0; t < dt; t += SUBSTEP) {
-      step(fminf(SUBSTEP, dt - t), aSide);
-    }
+  fillBowl();
+  // Substeps sized so no wave crosses more than BOWL_CFL of a cell.
+  float amax = 1;
+  for (int i = 0; i < N; i++) {
+    if (dep_[i] <= 0) continue;
+    float a = fabsf(mom_[i] / dep_[i]) + sqrtf(gBowl_ * dep_[i]);
+    if (a > amax) amax = a;
   }
+  int n = (int)ceilf(dt * amax / (BOWL_CFL * DX));
+  if (n < 1) n = 1;
+  if (n > MAX_BOWL_SUBSTEPS) n = MAX_BOWL_SUBSTEPS;
+  for (int k = 0; k < n; k++) stepBowl(dt / n, aSide);
+  syncBowl();
   // How fast each cell's surface is rising, then spray and the wall curl.
   if (dt > 0) {
     for (int i = 0; i < N; i++) {
       rate_[i] = (h_[i] - hPrev_[i]) / dt;
       hPrev_[i] = h_[i];
     }
-    emitWallCurl(-1, dt);
-    emitWallCurl(+1, dt);
+    emitBowlCurl(-1, dt);
+    emitBowlCurl(+1, dt);
     emitCrestSpray(dt);
     updateParticles(dt);
-    if (bowl_) syncBowl();  // curl pieces took water out or gave it back
+    syncBowl();  // curl pieces took water out or gave it back
   }
 
   // How long the water has been visibly still (all flow slow).
@@ -911,32 +844,6 @@ void SideView::stepBowl(float dt, float aSide) {
   }
 }
 
-void SideView::step(float dt, float aSide) {
-  // Flow speeds up downhill and with the sideways push.
-  float keep = 1.0f - damping_ * dt;
-  for (int j = 1; j < N; j++) {
-    float slope = (h_[j] - h_[j - 1]) / DX;
-    q_[j] = (q_[j] + dt * (-g_ * slope + aSide)) * keep;
-  }
-  q_[0] = q_[N] = 0;  // walls
-
-  // Water moves between cells.
-  for (int i = 0; i < N; i++) {
-    h_[i] -= dt * m_.depth * (q_[i + 1] - q_[i]) / DX;
-  }
-
-  // Numerical diffusion (Material::smoothing). The walls mirror, so no water is
-  // lost or gained.
-  float prev = h_[0];
-  for (int i = 0; i < N; i++) {
-    float left = prev;
-    float right = h_[i < N - 1 ? i + 1 : i];
-    prev = h_[i];
-    float hi = h_[i] + m_.smoothing * (left + right - 2 * h_[i]);
-    h_[i] = hi > MAX_HEIGHT ? MAX_HEIGHT : (hi < -MAX_HEIGHT ? -MAX_HEIGHT : hi);
-  }
-}
-
 void SideView::updateFoam(float dt) {
   // Foam floats: carry it with the flow first. Each cell takes the foam from
   // where its water was a moment ago (upstream), so a swell running up the
@@ -977,7 +884,7 @@ void SideView::prepareRender() {
   // chip fmaxf is a function call.)
   float crest[N];
   bool wet[N];
-  for (int i = 0; i < N; i++) wet[i] = !bowl_ || dep_[i] > WET;  // dry floor: no surface
+  for (int i = 0; i < N; i++) wet[i] = dep_[i] > WET;  // dry floor: no surface
   bool crests = m_.crestFoamPx > 0;
   float sum = 0;
   int count = 0;

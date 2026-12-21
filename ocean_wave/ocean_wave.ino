@@ -219,17 +219,27 @@ float peakJoltShown = 0;  // diagnostics: biggest jolt recently (decays)
 // sent through the fast strip pipeline (copy + byte swap per strip).
 // ============================================================================
 
-// The date this firmware was compiled, as YYYY-MM-DD (from __DATE__,
-// "Mmm dd yyyy", the compiling computer's clock), so the diagnostics screen
-// shows how old the software on a board is.
-const char *buildDate() {
-  static char out[11];
+// Which software is on the board: build date and git commit (5 characters,
+// "+" = built with uncommitted changes), written by tools/build.sh. A build
+// from the Arduino IDE has no build_info.h: it shows the compile date
+// (__DATE__, "Mmm dd yyyy") and "IDE".
+#if __has_include("build_info.h")
+#include "build_info.h"
+#endif
+
+const char *buildLabel() {
+  static char out[24];
   if (!out[0]) {
+#ifdef BUILD_SHA
+    snprintf(out, sizeof(out), "%s %s", BUILD_DATE, BUILD_SHA);
+#else
     const char *d = __DATE__;
     static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    int month = (int)((strstr(months, (char[]){d[0], d[1], d[2], 0}) - months) / 3 + 1);
+    char mon[4] = {d[0], d[1], d[2], 0};
+    int month = (int)((strstr(months, mon) - months) / 3 + 1);
     int day = (d[4] == ' ' ? 0 : d[4] - '0') * 10 + (d[5] - '0');
-    snprintf(out, sizeof(out), "%.4s-%02d-%02d", d + 7, month, day);
+    snprintf(out, sizeof(out), "%.4s-%02d-%02d IDE", d + 7, month, day);
+#endif
   }
   return out;
 }
@@ -274,8 +284,7 @@ void drawHud(const Motion &m, bool motionOk) {
   hud->setCursor(left, y); hud->print(buf); y += line;
 
   hud->setTextColor(RGB565_LIGHTGREY);
-  snprintf(buf, sizeof(buf), "built %s", buildDate());
-  hud->setCursor(left, y); hud->print(buf);
+  hud->setCursor(left, y); hud->print(buildLabel());
 }
 
 void drawDirectionMarkers(const Motion &m) {

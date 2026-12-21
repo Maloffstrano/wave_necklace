@@ -10,3 +10,6 @@ build/
 
 # 3D models and drawings for the case (Waveshare files, kept local)
 3D/
+
+# Written by tools/build.sh for one build, then removed
+build_info.h

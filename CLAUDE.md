@@ -9,7 +9,7 @@ CLAUDE.md                     these notes
 libraries/NecklaceBoard/      shared board support (display, touch, backlight); symlinked into ~/Documents/Arduino/libraries
 hello_world_test/             first test sketch: rainbow text, edge dot, tap-to-dim
 ocean_wave/                   the real project (currently a placeholder)
-tools/                        convert_waveshare_init.py (regenerates the panel init header)
+tools/                        build.sh (build + flash with date/commit), convert_waveshare_init.py (regenerates the panel init header)
 backup/                       factory firmware dump (git-ignored)
 3D/                           Waveshare STEP model + drawings for case design (git-ignored; links in things-I-learned.md)
 ```
@@ -27,6 +27,7 @@ backup/                       factory firmware dump (git-ignored)
   CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
   "$CLI" --config-file ~/.arduinoIDE/arduino-cli.yaml compile -u ocean_wave   # build + upload a sketch folder
   ```
+- **Normal way to flash: `tools/build.sh`** (default ocean_wave; extra args go to compile, e.g. `--fqbn ...`; `NO_UPLOAD=1` to only compile). It writes a git-ignored `build_info.h` (date + 5-char SHA, `+` = uncommitted changes) for that one build, so the diagnostics screen shows e.g. `2026-12-21 f9a92`. IDE builds show `<compile date> IDE`.
 - ESP32 core esp32:esp32 3.3.12. GFX Library for Arduino 1.6.9 (in ~/Documents/Arduino/libraries).
 - esptool: `~/Library/Arduino15/packages/esp32/tools/esptool_py/<ver>/esptool`. The version changes on core upgrades, so glob for it.
 
@@ -50,7 +51,7 @@ backup/                       factory firmware dump (git-ignored)
 - **PWR button:** no GPIO; AXP2101 power key, mirrored on TCA9554 P4 (HIGH while pressed). Polled by the motion task every 20 ms (Button with pin >= EXPANDER_PIN_BASE). powerOff() sets AXP2101 reg 0x10 bit 0.
 - **Brightness:** panel command 0x51, 0..255 (sent through the fast path). Dark-theatre minimum chosen by the user: 16 (BACKLIGHT_MIN). Level 3 looks black.
 - 35 FPS on the wave screen (draw ~12 ms, flush ~17 ms, render CPU 15 ms) at DISPLAY_SPI_HZ 80 MHz.
-- The diagnostics screen shows the build date (`__DATE__` of ocean_wave.ino, YYYY-MM-DD).
+- The diagnostics screen shows the build date and commit (see tools/build.sh under Toolchain).
 
 ## Pinout of the LCD 1.85 (from Waveshare wiki; also constants in board_lcd185.h)
 | Function | Pin |

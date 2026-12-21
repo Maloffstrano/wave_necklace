@@ -787,3 +787,11 @@ Honey was the thickest yet: waves at about a fifth of water's speed, heavy dampi
 ### A name for each liquid
 
 With four liquids, a swipe now shows the liquid's name for a moment near the USB-C edge: white serif italic letters with a soft shadow, the liquid showing through around them. It pops in, stays a second and fades. The user first thought the fade was too fast, then decided it was right: "once you're used to the liquids, it's nice to get the text out of the way." Emoji pictograms were considered (wave, volcano, honey pot, and a thermometer for mercury), but a word is clearer in a one-second glance, and mercury has no obvious picture.
+
+## A dedication on power-up (2026-12-21)
+
+Each board can show a short personal line when it's switched on: typed out letter by letter on black at full brightness (it won't be switched on in a dark theatre facing away from the wearer), held, faded out, and then the liquid fades in to the saved brightness. Changing the screen's brightness does the fades, so nothing has to be redrawn.
+
+- **Keeping it private in a public repo:** the lines live in a file git ignores. The build script puts one into a build only when asked (`FOR=...`), and the board saves it in its own settings, so later builds, by anyone, keep it without knowing what it says.
+- **Pacing:** the first try showed a word every quarter second with a 2 s hold, "too fast on all counts". A character every quarter second (a typewriter) with a 5 s hold felt right.
+- **Only on power-up:** the chip records why it started (power on, reset, crash, flashing), so flashing new software doesn't replay it.

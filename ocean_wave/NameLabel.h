@@ -4,6 +4,11 @@
 // liquid is drawing; the liquid shows through around the letters.
 #pragma once
 #include <stdint.h>
+#include <Arduino_GFX_Library.h>
+
+// The label's font (FreeSerif Italic, sized for this board), also used for
+// the power-on dedication.
+const GFXfont &labelFont();
 
 class NameLabel {
  public:

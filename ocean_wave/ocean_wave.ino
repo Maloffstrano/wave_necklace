@@ -144,6 +144,7 @@ const uint32_t WAKE_FADE_MS = 300;    // fade back in on waking
 const float REST_JOLT = 0.08f;        // g: a bump bigger than this counts as activity (typing nearby is ~0.07)
 uint32_t lastActivityMs = 0;
 uint32_t wakeMs = 0;
+uint32_t wakeFadeMs = WAKE_FADE_MS;   // the current fade-in (longer after the dedication)
 bool resting = false;
 
 // The one place the backlight is set: the chosen brightness, scaled by the
@@ -158,7 +159,7 @@ void updateBacklight() {
     uint32_t idle = now - lastActivityMs;
     if (idle > REST_AFTER_MS) level *= 1.0f - fminf((float)(idle - REST_AFTER_MS) / REST_FADE_MS, 1.0f);
     uint32_t awake = now - wakeMs;
-    if (awake < WAKE_FADE_MS) level *= (float)awake / WAKE_FADE_MS;
+    if (awake < wakeFadeMs) level *= (float)awake / wakeFadeMs;
   }
   int32_t duty = (int32_t)(level + 0.5f);
   if (duty == 0 && level > 0) duty = 1;  // never "off" by rounding while it's meant to be on
@@ -176,6 +177,7 @@ void updateRest(float jolt, bool touched) {
     if (resting) {
       resting = false;
       wakeMs = now;  // fade back in
+      wakeFadeMs = WAKE_FADE_MS;
     }
     lastActivityMs = now;
   } else if (!resting && now - lastActivityMs > REST_AFTER_MS + REST_FADE_MS) {
@@ -193,6 +195,7 @@ void updateOrientation(const Motion &m, float dt) {
   } else if (faceDown && leanSmoothed > FACE_DOWN_EXIT) {
     faceDown = false;
     wakeMs = millis();  // fade back in
+    wakeFadeMs = WAKE_FADE_MS;
   }
   if (!poolMode && leanSmoothed > POOL_ENTER) {
     poolMode = true;
@@ -451,6 +454,110 @@ void handleButtons() {
   }
 }
 
+// ============================================================================
+// Power-on dedication: a personal line, typed out letter by letter on black
+// at full brightness, held, then faded out before the liquid fades in. Only when
+// the board is switched on (not after a flash or a crash), and only if this
+// board has one: it's saved in its settings by tools/build.sh FOR=... (the
+// texts are kept out of git). A tap skips it.
+// ============================================================================
+
+const uint32_t INTRO_CHAR_MS = 250;      // typewriter: one more character (spaces too) this often
+const uint32_t INTRO_HOLD_MS = 5000;     // after the last character
+const uint32_t INTRO_FADE_OUT_MS = 800;  // text to black
+const uint32_t INTRO_FADE_IN_MS = 1200;  // black to the liquid at the saved brightness
+const float INTRO_LINE_WIDTH = 0.72f;    // of the screen: lines fit the round screen
+
+// Width of a string in the label font, px.
+int16_t textWidth(const GFXfont &f, const char *s, int len) {
+  int16_t w = 0;
+  for (int i = 0; i < len; i++) {
+    if (s[i] >= f.first && s[i] <= f.last) w += f.glyph[s[i] - f.first].xAdvance;
+  }
+  return w;
+}
+
+// Draws the text's first `shown` characters, wrapped (whole words) and centred.
+void drawIntro(const String &text, int shown) {
+  const GFXfont &f = labelFont();
+  const int16_t maxW = (int16_t)(WIDTH * INTRO_LINE_WIDTH);
+  const int16_t spaceW = f.glyph[' ' - f.first].xAdvance;
+  // Split into words and wrap greedily into lines.
+  const int MAX_WORDS = 32, MAX_LINES = 8;
+  int start[MAX_WORDS], len[MAX_WORDS], lineOf[MAX_WORDS];
+  int16_t lineW[MAX_LINES] = {0};
+  int words = 0, lines = 0;
+  const char *s = text.c_str();
+  for (int i = 0; s[i] && words < MAX_WORDS;) {
+    while (s[i] == ' ') i++;
+    if (!s[i]) break;
+    int j = i;
+    while (s[j] && s[j] != ' ') j++;
+    int16_t w = textWidth(f, s + i, j - i);
+    if (lines == 0 || (lineW[lines - 1] + spaceW + w > maxW && lines < MAX_LINES)) {
+      lines++;
+      lineW[lines - 1] = w;
+    } else {
+      lineW[lines - 1] += spaceW + w;
+    }
+    start[words] = i; len[words] = j - i; lineOf[words] = lines - 1;
+    words++;
+    i = j;
+  }
+  // Lines centred on the screen as a block; each line centred across.
+  const int16_t lineH = f.yAdvance;
+  const int16_t ascent = (int16_t)(lineH * 0.7f);
+  int16_t top = CY - lines * lineH / 2;
+  hud->fillScreen(RGB565_BLACK);
+  hud->setFont(&f);
+  hud->setTextColor(RGB565_WHITE);
+  int16_t x = 0;
+  for (int k = 0; k < words && start[k] < shown; k++) {
+    if (k == 0 || lineOf[k] != lineOf[k - 1]) x = CX - lineW[lineOf[k]] / 2;
+    hud->setCursor(x, top + lineOf[k] * lineH + ascent);
+    for (int c = 0; c < len[k] && start[k] + c < shown; c++) hud->print(s[start[k] + c]);
+    x += textWidth(f, s + start[k], len[k]) + spaceW;
+  }
+}
+
+// Waits until `until` (millis), or a tap. Returns true if tapped.
+bool introWait(uint32_t until) {
+  int16_t x, y;
+  while ((int32_t)(millis() - until) < 0) {
+    if (readTouch(x, y)) return true;
+    delay(10);
+  }
+  return false;
+}
+
+void playIntro(const String &text) {
+  NecklaceBoard::setBacklight(BACKLIGHT_MAX);  // full brightness: it's not for the opera
+  bool skipped = false;
+  int chars = text.length();
+  while (chars > 0 && text[chars - 1] == ' ') chars--;
+  uint32_t t = millis();
+  for (int shown = 1; shown <= chars && !skipped; shown++) {
+    drawIntro(text, shown);
+    drawFrame(copyCanvasStrip, hud);
+    t += INTRO_CHAR_MS;
+    skipped = introWait(t);
+  }
+  if (!skipped) introWait(millis() + INTRO_HOLD_MS);
+  // Fade out by brightness (no redrawing): a curve, so the end isn't abrupt.
+  uint32_t fadeMs = skipped ? INTRO_FADE_OUT_MS / 3 : INTRO_FADE_OUT_MS;
+  uint32_t f0 = millis();
+  for (uint32_t e; (e = millis() - f0) < fadeMs; delay(15)) {
+    float k = 1.0f - (float)e / fadeMs;
+    NecklaceBoard::setBacklight((uint16_t)(BACKLIGHT_MAX * k * k));
+  }
+  NecklaceBoard::setBacklight(0);
+  clearScreen(RGB565_BLACK);
+  // The liquid fades in through updateBacklight(), like waking from rest.
+  wakeMs = millis();
+  wakeFadeMs = INTRO_FADE_IN_MS;
+  lastActivityMs = millis();
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -480,10 +587,26 @@ void setup() {
   // A PWR press used to switch to an older water model, saved as "bowl": clear it.
   if (settings.isKey("bowl")) settings.remove("bowl");
 
-  NecklaceBoard::setBacklight(brightness);
+  // This board's dedication: set (or cleared) by a build with FOR=..., kept after that.
+#ifdef DEDICATION
+  if (settings.getString("dedication", "") != DEDICATION) {
+    if (DEDICATION[0]) settings.putString("dedication", DEDICATION);
+    else settings.remove("dedication");
+  }
+#endif
+  String dedication = settings.getString("dedication", "");
+  esp_reset_reason_t reason = esp_reset_reason();
+  Serial.printf("Reset reason %d, dedication %s\n", (int)reason, dedication.length() ? "set" : "none");
+
   bootButton.begin();
   pwrButton.begin();
   startMotionTask();  // reads the IMU at 250 Hz on core 0
+
+  if (dedication.length() && reason == ESP_RST_POWERON) {
+    playIntro(dedication);  // ends dark; the liquid fades in
+  } else {
+    NecklaceBoard::setBacklight(brightness);
+  }
 }
 
 void loop() {

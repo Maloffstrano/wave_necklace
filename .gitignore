@@ -13,3 +13,6 @@ build/
 
 # Written by tools/build.sh for one build, then removed
 build_info.h
+
+# Personal power-on dedications, one per board (see tools/build.sh FOR=...). Never commit.
+ocean_wave/dedication.txt

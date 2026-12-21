@@ -26,6 +26,8 @@ static const int SHADOW_R = 2;                      // blur radius, px
 static const int SHADOW_DX = 1, SHADOW_DY = 2;      // offset down-right, px
 static const int SHADOW_DARKEN = 170;               // at full shadow, keep (256 - this) / 256 of the liquid
 
+const GFXfont &labelFont() { return FONT; }
+
 bool NameLabel::begin() {
   size_t n = (size_t)BOX_W * BOX_H;
   text_ = (uint8_t *)heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);

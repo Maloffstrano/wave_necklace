@@ -219,6 +219,24 @@ uint32_t renderCpuUs = 0;  // wave screen: CPU time spent inside the strip rende
 float fpsSmoothed = 0;
 float peakJoltShown = 0;  // diagnostics: biggest jolt recently (decays)
 
+// ---- Power (battery level, charging) ----
+PowerStatus power;  // refreshed once a second
+
+void updatePower() {
+  static uint32_t last = 0;
+  if (last && millis() - last < 1000) return;
+  last = millis();
+  power = readPower();
+}
+
+// e.g. "battery 87%  3.98 V  charging"
+void describePower(char *buf, size_t n) {
+  if (!power.known) snprintf(buf, n, "battery: not measured");
+  else if (!power.battery) snprintf(buf, n, "no battery%s", power.usb ? "  (USB)" : "");
+  else snprintf(buf, n, "battery %d%%  %.2f V%s", power.percent, power.millivolts / 1000.0f,
+                power.charged ? "  full" : power.charging ? "  charging" : power.usb ? "  USB" : "");
+}
+
 // ============================================================================
 // Diagnostics screen: text drawn with Arduino_GFX into a PSRAM canvas, then
 // sent through the fast strip pipeline (copy + byte swap per strip).
@@ -276,6 +294,8 @@ void drawHud(const Motion &m, bool motionOk) {
     snprintf(buf, sizeof(buf), "roll %+4.0f  lean %+3.0f (%+3.0f)", rollDeg, leanDeg, leanSmoothed);
     hud->setCursor(left, y); hud->print(buf); y += line;
     snprintf(buf, sizeof(buf), "jolt %.2f g  %s", peakJoltShown, poolMode ? "pool" : "side");
+    hud->setCursor(left, y); hud->print(buf); y += line;
+    describePower(buf, sizeof(buf));
     hud->setCursor(left, y); hud->print(buf); y += line;
   }
 
@@ -616,6 +636,7 @@ void loop() {
 
   handleButtons();
   readFinger();
+  updatePower();
 
   Motion m = {};
   float jolt = 0;
@@ -656,9 +677,11 @@ void loop() {
 
   if (millis() - lastLog >= 500) {
     lastLog = millis();
-    Serial.printf("%s | %.1f fps  draw %.1f  flush %.1f  render-cpu %.1f ms  brightness %u/%u\n",
+    char pw[48];
+    describePower(pw, sizeof(pw));
+    Serial.printf("%s | %.1f fps  draw %.1f  flush %.1f  render-cpu %.1f ms  brightness %u/%u  %s\n",
                   screen == Screen::Wave ? "wave" : "diag", fpsSmoothed,
                   drawUs / 1000.0f, flushUs / 1000.0f, renderCpuUs / 1000.0f,
-                  brightness, BACKLIGHT_MAX);
+                  brightness, BACKLIGHT_MAX, pw);
   }
 }

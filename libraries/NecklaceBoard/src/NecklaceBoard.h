@@ -49,6 +49,19 @@ bool readTouch(int16_t &x, int16_t &y);
 // Cuts battery power. On USB power the board keeps running.
 void powerOff();
 
+// Battery and charging, from the power chip (AMOLED boards). The LCD 1.85 has
+// no power chip: known = false. Takes a few I2C reads: call about once a second.
+struct PowerStatus {
+  bool known = false;    // this board can report power at all
+  bool battery = false;  // a battery is connected
+  int percent = -1;      // charge, 0..100 (the power chip's fuel gauge); -1 if unknown
+  int millivolts = 0;    // battery voltage; 0 if unknown
+  bool usb = false;      // USB power present
+  bool charging = false; // charging now
+  bool charged = false;  // charging finished: full
+};
+PowerStatus readPower();
+
 // A push button. On a GPIO (active low), presses are caught by an interrupt,
 // so a quick tap is never missed, however long a frame takes. A button on an
 // I/O expander (pin >= EXPANDER_PIN_BASE) is polled by the motion task about

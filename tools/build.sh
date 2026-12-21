@@ -57,4 +57,4 @@ touch "$SKETCH/$SKETCH.ino"  # make sure the sketch is recompiled with it
 UPLOAD=(-u)
 if [ -n "${NO_UPLOAD:-}" ]; then UPLOAD=(); fi
 echo "Building $SKETCH: $DATE $SHA"
-"$CLI" --config-file ~/.arduinoIDE/arduino-cli.yaml compile "${UPLOAD[@]}" "$SKETCH" "$@"
+"$CLI" --config-file ~/.arduinoIDE/arduino-cli.yaml compile ${UPLOAD[@]+"${UPLOAD[@]}"} "$SKETCH" "$@"

@@ -17,7 +17,15 @@ static constexpr uint8_t CST9217_ACK = 0xAB;
 
 // ---- AXP2101 power chip ----
 static constexpr uint8_t AXP2101_ADDR = 0x34;
+static constexpr uint8_t AXP2101_STATUS1 = 0x00;        // bit 5: USB (VBUS) good, bit 3: battery present
+static constexpr uint8_t AXP2101_STATUS2 = 0x01;        // bits 6:5: 01 charging; bits 2:0: 100 charge done
 static constexpr uint8_t AXP2101_COMMON_CONFIG = 0x10;  // bit 0: power off
+static constexpr uint8_t AXP2101_GAUGE_CTRL = 0x18;     // bit 3: fuel gauge on
+static constexpr uint8_t AXP2101_ADC_CTRL = 0x30;       // bit 0: measure battery voltage
+static constexpr uint8_t AXP2101_VBAT_H = 0x34;         // battery mV: 13 bits, 0x34 (low 5 bits) and 0x35
+static constexpr uint8_t AXP2101_VBAT_L = 0x35;
+static constexpr uint8_t AXP2101_BAT_DETECT = 0x68;     // bit 0: battery detection on
+static constexpr uint8_t AXP2101_BAT_PERCENT = 0xA4;    // fuel gauge, 0..100
 
 // ---- TCA9554 IO expander ----
 static constexpr uint8_t TCA9554_ADDR = 0x20;
@@ -50,6 +58,36 @@ static bool regRead(uint8_t addr, uint8_t reg, uint8_t &value) {
   }
   detail::i2cUnlock();
   return ok;
+}
+
+static void setBits(uint8_t addr, uint8_t reg, uint8_t bits) {
+  uint8_t v;
+  if (regRead(addr, reg, v) && (v & bits) != bits) regWrite(addr, reg, v | bits);
+}
+
+static void powerInit() {
+  setBits(AXP2101_ADDR, AXP2101_BAT_DETECT, 0x01);
+  setBits(AXP2101_ADDR, AXP2101_ADC_CTRL, 0x01);
+  setBits(AXP2101_ADDR, AXP2101_GAUGE_CTRL, 0x08);
+}
+
+PowerStatus readPower() {
+  PowerStatus p;
+  uint8_t s1, s2;
+  if (!regRead(AXP2101_ADDR, AXP2101_STATUS1, s1) || !regRead(AXP2101_ADDR, AXP2101_STATUS2, s2)) return p;
+  p.known = true;
+  p.usb = s1 & 0x20;
+  p.battery = s1 & 0x08;
+  p.charging = ((s2 >> 5) & 0x03) == 0x01;
+  p.charged = (s2 & 0x07) == 0x04;
+  if (p.battery) {
+    uint8_t h, l, pct;
+    if (regRead(AXP2101_ADDR, AXP2101_VBAT_H, h) && regRead(AXP2101_ADDR, AXP2101_VBAT_L, l)) {
+      p.millivolts = ((h & 0x1F) << 8) | l;
+    }
+    if (regRead(AXP2101_ADDR, AXP2101_BAT_PERCENT, pct) && pct <= 100) p.percent = pct;
+  }
+  return p;
 }
 
 static void touchInit() {
@@ -91,6 +129,7 @@ Arduino_GFX *begin() {
   bus->writeC8D8(0x36, PANEL_MADCTL);
   bus->endWrite();
 
+  powerInit();
   touchInit();
   detail::imuInit();
   fastReady = detail::fastInit();

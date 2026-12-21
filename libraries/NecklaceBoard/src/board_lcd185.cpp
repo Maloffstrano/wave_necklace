@@ -173,6 +173,8 @@ bool readTouch(int16_t &x, int16_t &y) {
   return true;
 }
 
+PowerStatus readPower() { return PowerStatus(); }  // no power chip on this board
+
 void powerOff() {
   setBacklight(0);
   digitalWrite(PIN_PWR_LATCH, LOW);

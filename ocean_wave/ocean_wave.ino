@@ -19,7 +19,7 @@
 // Touch and hold (anywhere): the backlight drops to dimmest and ramps up
 // toward full; release to keep that brightness. A quick tap is left free
 // (in the pool it makes a ripple). Swipe right/left: water -> mercury ->
-// lava and back. The brightness and material are remembered across power-off.
+// lava -> honey and back (wraps). The brightness and material are remembered across power-off.
 
 #include <NecklaceBoard.h>
 #include "FreeSans12pt7b.h"
@@ -77,12 +77,13 @@ PoolView pool;
 // lifts after adjusting, the material when a swipe happens.
 Preferences settings;
 
-// ---- Material: water, mercury or lava ----
+// ---- Material: water, mercury, lava or honey ----
 // A swipe steps to the next or previous material; the change blends every
 // setting (physics and colours) over MATERIAL_BLEND_S, so the fluid thickens
 // or thins with its waves carrying on. Swiping again mid-blend starts a new
 // blend from whatever is showing.
-const Material *const MATERIALS[] = {&WATER, &MERCURY, &LAVA};
+// New ones go at the end: the saved choice is an index into this list.
+const Material *const MATERIALS[] = {&WATER, &MERCURY, &LAVA, &HONEY};
 const int MATERIAL_COUNT = sizeof(MATERIALS) / sizeof(MATERIALS[0]);
 const float MATERIAL_BLEND_S = 1.5f;
 int materialIndex = 0;        // the chosen material

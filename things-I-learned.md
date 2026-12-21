@@ -776,3 +776,10 @@ The board arrived and the ocean ran on it the same day: 35 FPS at 466x466 (the 1
 - **The PWR button has no pin of its own.** It goes to the power chip, and through a transistor to the expander, so it's read over I2C every 20 ms by the motion task.
 - **Brightness:** an AMOLED has no backlight; brightness is a command to the screen, 0 to 255. Its low end is much darker than the LCD's: level 3 looked pitch black. The user's choice for a darkened opera theatre is 16 of 255 (about 6%, against 1% on the LCD), now the bottom of the hold-to-dim ramp.
 - **Build date and commit on the diagnostics screen** (e.g. `2026-12-21 f9a92`), to tell later how old the software on a board is and exactly which version it is. A commit can't contain its own fingerprint, so a small build script writes it in at build time, with a `+` when the code had changes not yet committed. Three boards are planned: the 1.75" pendant, a second board in a ball-shaped case, and the 1.85" with a case of its own.
+
+## Honey, the fourth liquid (2026-12-21)
+
+Honey was the thickest yet: waves at about a fifth of water's speed, heavy damping, and very little response to small motions, so a shake makes it slump and slowly level out instead of sloshing. Its curl is a sticky ribbon that stretches into a strand and clings to the glass; its surface has a glossy highlight instead of foam; in the pool a tap leaves a slow dimple.
+
+- **Colour distance matters more than each colour alone.** Honey and lava each looked fine, but side by side they were too close. Honey moved toward yellow (more green in its gold), lava toward red; the user: "Lava also looks hotter now."
+- **Check which model is on before tuning.** Honey first seemed to slosh a lot: the bowl had been switched to the old "classic" flat tank by a PWR press on the diagnostics screen. In the bowl model it was right. The diagnostics screen shows the model.

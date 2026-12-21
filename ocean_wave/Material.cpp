@@ -61,9 +61,9 @@ const Material LAVA = {
     .foamMaxPx = 2, .crestFoamPx = 3, .foamFlowGain = 0.02f, .foamCrestGain = 0.3f, .foamFadeTime = 1.5f,
     .landingFoam = 0.5f, .fleckLife = 1.5f,
     // colours
-    .deep = {90, 5, 0}, .surface = {255, 150, 20}, .curve = {1, 1.6f, 3}, .depthRange = 220,
-    .froth = {255, 225, 120}, .curlBase = {255, 150, 20}, .crestFroth = {255, 225, 120}, .sheet = {255, 110, 10}, .spray = {255, 190, 70},
-    .droplet = {255, 235, 170}, .poolShadow = {30, 0, 0}, .poolGlint = {255, 245, 190},
+    .deep = {100, 0, 0}, .surface = {255, 118, 15}, .curve = {1, 1.9f, 3}, .depthRange = 220,
+    .froth = {255, 200, 100}, .curlBase = {255, 118, 15}, .crestFroth = {255, 200, 100}, .sheet = {255, 85, 10}, .spray = {255, 160, 50},
+    .droplet = {255, 215, 150}, .poolShadow = {30, 0, 0}, .poolGlint = {255, 245, 190},
     // pool
     .rippleSpeed = 70, .rippleDamping = 2.5f, .lightGain = 14, .touchDrop = 8, .ringGain = 2.5f, .poolBloop = 1.5f,
 };
@@ -96,4 +96,35 @@ const Material MERCURY = {
     .droplet = {245, 247, 250}, .poolShadow = {8, 8, 12}, .poolGlint = {255, 255, 255},
     // pool
     .rippleSpeed = 200, .rippleDamping = 1.6f, .lightGain = 16, .touchDrop = 5, .ringGain = 2, .poolBloop = 0,
+};
+
+// Honey: the thickest of all. Waves at about 0.2x water's speed (lava is
+// 0.4x), so splash strength drops with it (rules of thumb); very heavy damping,
+// smoothing and low sensitivity make it slump rather than slosh. Sticky: the curl is a fat ribbon
+// that stretches into a thin strand, clings to the glass (high friction, no
+// bounce) and slides back slowly. No foam or spray: the surface is a glossy
+// highlight. Translucent amber: light passes through the thin top layer, so
+// it's bright gold near the surface and dark amber deep down. In the pool, a
+// tap leaves a slow dimple that barely spreads.
+const Material HONEY = {
+    // wave model
+    .waveSpeed = 35, .depth = 100, .damping = 5.5f, .smoothing = 0.3f,
+    .sensitivity = 0.07f, .swellAmplitude = 0.0015f, .dropStrength = 6,
+    .dropInterval = 5.0f, .bloopSpeed = 0,
+    // splashes
+    .splashGain = 18, .maxSplash = 22, .splashDroplets = 2,
+    // curl and spray (a stretchy ribbon)
+    .particleGravity = 500, .curlSpeedGain = 6, .curlMinSpeed = 150, .curlMaxSpeed = 290,
+    .curlEmitRate = 0.035f, .curlThickness = 16, .curlInnerSlowdown = 0.45f,
+    .curlLife = 3.0f, .curlBlobTime = 1.6f, .curlBlobR = 7, .curlSheetR = 1.5f, .curlShadeTime = 1.8f,
+    .sprayMinRise = 100000, .sprayChance = 0, .wallFriction = 6, .wallBounce = 0,
+    // foam: a glossy highlight
+    .foamMaxPx = 1, .crestFoamPx = 2, .foamFlowGain = 0.01f, .foamCrestGain = 0.2f, .foamFadeTime = 1.2f,
+    .landingFoam = 0.3f, .fleckLife = 2.0f,
+    // colours
+    .deep = {85, 48, 0}, .surface = {255, 205, 40}, .curve = {1, 1.25f, 2.6f}, .depthRange = 230,
+    .froth = {255, 240, 160}, .curlBase = {252, 198, 38}, .crestFroth = {255, 248, 205}, .sheet = {255, 222, 95}, .spray = {255, 212, 70},
+    .droplet = {255, 228, 120}, .poolShadow = {40, 22, 0}, .poolGlint = {255, 248, 215},
+    // pool
+    .rippleSpeed = 35, .rippleDamping = 2.2f, .lightGain = 12, .touchDrop = 10, .ringGain = 2.5f, .poolBloop = 0,
 };

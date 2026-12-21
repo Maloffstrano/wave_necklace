@@ -765,3 +765,14 @@ After rewriting the loop for the compiler (marking foam pixels as the rare case,
 ### Lesson: the board moves, so measure back to back
 
 The board is only propped up, and it moves whenever it's picked up to test waves. Its tilt sets how much of the screen is water, and water costs more to draw than sky, so the same code measured 0.7 ms apart after a nudge. That briefly looked like a slowdown caused by the code. Versions are now only compared back to back, without touching the board in between.
+
+## The 1.75" AMOLED comes alive (2026-12-21)
+
+The board arrived and the ocean ran on it the same day: 35 FPS at 466x466 (the 1.85" does about 52 FPS at 360x360; the AMOLED has 1.68 times the pixels, and the frame time grew by about that).
+
+- **Pins came from Waveshare's GitHub code and schematic**, not the wiki. Everything on I2C shares one bus on this board (touch, motion sensor, power chip, clock, expander), so the code now locks the bus for each whole conversation: the motion sensor is read on the other processor core while the screen loop reads touch.
+- **The picture was a quarter turn off.** The screen's own "up" is 90 degrees from the necklace's (USB-C down, bail up). The graphics library says this controller can only flip, not rotate, but one try showed its "swap rows and columns" setting works, so the turn is done by the screen itself and costs nothing per frame. Touch and motion axes were then turned to match.
+- **A trap that hid it:** before the fix, the water and the up/down dots looked right, because the motion-sensor mapping copied from the 1.85" happened to cancel the screen's quarter turn. Only the diagnostics text (sideways) and the taps (rippling on the opposite side) gave it away. Text is the honest test of orientation.
+- **The PWR button has no pin of its own.** It goes to the power chip, and through a transistor to the expander, so it's read over I2C every 20 ms by the motion task.
+- **Brightness:** an AMOLED has no backlight; brightness is a command to the screen, 0 to 255. Its low end is much darker than the LCD's: level 3 looked pitch black. The user's choice for a darkened opera theatre is 16 of 255 (about 6%, against 1% on the LCD), now the bottom of the hold-to-dim ramp.
+- **Build date on the diagnostics screen** (YYYY-MM-DD, from the compiling laptop), to tell later how old the software on a board is. Three boards are planned: the 1.75" pendant, a second board in a ball-shaped case, and the 1.85" with a case of its own.

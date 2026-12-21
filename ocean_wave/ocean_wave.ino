@@ -39,11 +39,19 @@ const int16_t CY = HEIGHT / 2;
 const int16_t RIM = (int16_t)(168 * SCALE);  // radius of the direction markers
 const int16_t MARKER_R = (int16_t)(9 * SCALE);
 
-// Mapping from sensor axes to screen axes (screen x = right, y = down).
-// Measured on the board: with the USB-C port at the bottom, gravity reads
-// along sensor +X, so the sensor is rotated 90 degrees from the screen.
+// Mapping from sensor axes to screen axes (screen x = right, y = down),
+// measured on each board.
+#if NECKLACE_BOARD_AMOLED175
+// AMOLED 1.75 (picture turned upright with USB-C down): gravity reads along
+// sensor +Y when hanging upright.
+float screenGravityX(const Motion &m) { return m.ax; }
+float screenGravityY(const Motion &m) { return m.ay; }
+#else
+// LCD 1.85: with the USB-C port at the bottom, gravity reads along sensor
+// +X, so the sensor is rotated 90 degrees from the screen.
 float screenGravityX(const Motion &m) { return -m.ay; }
 float screenGravityY(const Motion &m) { return m.ax; }
+#endif
 
 // Tilt of the screen away from vertical, in degrees:
 // 0 = hanging upright, +90 = flat face up, -90 = flat face down.
@@ -121,7 +129,7 @@ bool poolMode = false;
 const uint32_t DIM_HOLD_MS = 600;     // hold this long to start adjusting (drops to dimmest)
 const uint32_t DIM_PAUSE_MS = 800;    // then stay at dimmest this long, so it's easy to pick
 const float DIM_RAMP_S = 2.5f;        // dimmest -> full
-const uint16_t BRIGHTNESS_MIN = 10;
+const uint16_t BRIGHTNESS_MIN = BACKLIGHT_MIN;  // per board (the LCD's 10/1024 suits a dark room)
 uint16_t brightness = BACKLIGHT_MAX;  // the chosen brightness
 
 // ---- Rest ----
@@ -211,6 +219,21 @@ float peakJoltShown = 0;  // diagnostics: biggest jolt recently (decays)
 // sent through the fast strip pipeline (copy + byte swap per strip).
 // ============================================================================
 
+// The date this firmware was compiled, as YYYY-MM-DD (from __DATE__,
+// "Mmm dd yyyy", the compiling computer's clock), so the diagnostics screen
+// shows how old the software on a board is.
+const char *buildDate() {
+  static char out[11];
+  if (!out[0]) {
+    const char *d = __DATE__;
+    static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    int month = (int)((strstr(months, (char[]){d[0], d[1], d[2], 0}) - months) / 3 + 1);
+    int day = (d[4] == ' ' ? 0 : d[4] - '0') * 10 + (d[5] - '0');
+    snprintf(out, sizeof(out), "%.4s-%02d-%02d", d + 7, month, day);
+  }
+  return out;
+}
+
 void drawHud(const Motion &m, bool motionOk) {
   hud->setFont(&FreeSans12pt7b);
   hud->setTextColor(RGB565_WHITE);
@@ -248,6 +271,10 @@ void drawHud(const Motion &m, bool motionOk) {
   snprintf(buf, sizeof(buf), "%.1f fps  (%.1f ms)", fpsSmoothed, frameUs / 1000.0f);
   hud->setCursor(left, y); hud->print(buf); y += line;
   snprintf(buf, sizeof(buf), "draw %.1f  flush %.1f ms", drawUs / 1000.0f, flushUs / 1000.0f);
+  hud->setCursor(left, y); hud->print(buf); y += line;
+
+  hud->setTextColor(RGB565_LIGHTGREY);
+  snprintf(buf, sizeof(buf), "built %s", buildDate());
   hud->setCursor(left, y); hud->print(buf);
 }
 
@@ -504,8 +531,9 @@ void loop() {
 
   if (millis() - lastLog >= 500) {
     lastLog = millis();
-    Serial.printf("%s | %.1f fps  draw %.1f  flush %.1f  render-cpu %.1f ms\n",
+    Serial.printf("%s | %.1f fps  draw %.1f  flush %.1f  render-cpu %.1f ms  brightness %u/%u\n",
                   screen == Screen::Wave ? "wave" : "diag", fpsSmoothed,
-                  drawUs / 1000.0f, flushUs / 1000.0f, renderCpuUs / 1000.0f);
+                  drawUs / 1000.0f, flushUs / 1000.0f, renderCpuUs / 1000.0f,
+                  brightness, BACKLIGHT_MAX);
   }
 }

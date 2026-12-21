@@ -44,27 +44,48 @@ void serialNoWait() {
 #endif
 }
 
-bool i2cPresent(uint8_t addr) {
-  Wire.beginTransmission(addr);
-  return Wire.endTransmission() == 0;
+static SemaphoreHandle_t i2cMutex = nullptr;
+
+void i2cLock() {
+  if (!i2cMutex) i2cMutex = xSemaphoreCreateRecursiveMutex();  // first call is in begin(), before any task
+  xSemaphoreTakeRecursive(i2cMutex, portMAX_DELAY);
 }
+
+void i2cUnlock() { xSemaphoreGiveRecursive(i2cMutex); }
+
+bool i2cPresent(uint8_t addr) {
+  i2cLock();
+  Wire.beginTransmission(addr);
+  bool ok = Wire.endTransmission() == 0;
+  i2cUnlock();
+  return ok;
+}
+
+// Weak default: boards with expander buttons replace it.
+__attribute__((weak)) bool readExpanderButton(int) { return false; }
 
 }  // namespace detail
 
 static void qmiWrite(uint8_t reg, uint8_t value) {
+  detail::i2cLock();
   Wire.beginTransmission(QMI_ADDR);
   Wire.write(reg);
   Wire.write(value);
   Wire.endTransmission();
+  detail::i2cUnlock();
 }
 
 static bool qmiRead(uint8_t reg, uint8_t *buf, size_t len) {
+  detail::i2cLock();
+  bool ok = false;
   Wire.beginTransmission(QMI_ADDR);
   Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom(QMI_ADDR, (uint8_t)len) != len) return false;
-  for (size_t i = 0; i < len; i++) buf[i] = Wire.read();
-  return true;
+  if (Wire.endTransmission(false) == 0 && Wire.requestFrom(QMI_ADDR, (uint8_t)len) == len) {
+    for (size_t i = 0; i < len; i++) buf[i] = Wire.read();
+    ok = true;
+  }
+  detail::i2cUnlock();
+  return ok;
 }
 
 void detail::imuInit() {
@@ -131,6 +152,10 @@ static void fastCommand(uint8_t reg, const uint8_t *data = nullptr, size_t len =
   csLow();
   spi_device_polling_transmit(fastDev, &t);
   csHigh();
+}
+
+void detail::panelCommand(uint8_t reg, const uint8_t *data, size_t len) {
+  if (fastDev) fastCommand(reg, data, len);
 }
 
 void drawRows(int16_t y0, int16_t y1, StripRenderer render, void *ctx) {
@@ -215,12 +240,24 @@ static Motion motionLatest = {};
 static float motionPeakJolt = 0;
 static bool motionHave = false;
 
+// Buttons on an I/O expander, polled from the motion task.
+static Button *polledButtons[2] = {nullptr, nullptr};
+static int polledPins[2] = {0, 0};
+
+static void pollButtons() {
+  for (int i = 0; i < 2; i++) {
+    if (polledButtons[i]) polledButtons[i]->edge(detail::readExpanderButton(polledPins[i]));
+  }
+}
+
 static void motionTask(void *) {
   const TickType_t period = pdMS_TO_TICKS(4);  // 250 Hz, the sensor's data rate
   TickType_t wake = xTaskGetTickCount();
   float avgX = 0, avgY = 0, avgZ = 0;
   bool first = true;
+  uint32_t tick = 0;
   for (;;) {
+    if (++tick % 5 == 0) pollButtons();  // every 20 ms
     Motion m;
     if (readMotion(m)) {
       if (first) {
@@ -262,21 +299,44 @@ bool latestMotion(Motion &m, float &peakJolt) {
 // ---- Buttons ----
 
 void Button::begin() {
+  if (pin_ >= EXPANDER_PIN_BASE) {
+    for (int i = 0; i < 2; i++) {
+      if (!polledButtons[i]) {
+        polledPins[i] = pin_;
+        polledButtons[i] = this;
+        return;
+      }
+    }
+    return;
+  }
   attachInterruptArg(digitalPinToInterrupt(pin_), onEdge, this, CHANGE);
 }
 
 void IRAM_ATTR Button::onEdge(void *arg) {
-  // Contacts bounce on both press and release. Count a press only on a
-  // falling edge after the line has been quiet for 50 ms, so bounces
-  // (including the ones on release) never count as extra presses.
   Button *b = static_cast<Button *>(arg);
-  uint32_t now = millis();
-  bool quiet = now - b->lastEdgeMs_ >= 50;
-  b->lastEdgeMs_ = now;
-  if (quiet && digitalRead(b->pin_) == LOW) {
-    b->pressedAtMs_ = now;
-    b->pressCount_++;
+  b->edge(digitalRead(b->pin_) == LOW);
+}
+
+void IRAM_ATTR Button::edge(bool down) {
+  // Contacts bounce on both press and release. Count a press only on a
+  // change to "down" after the line has been quiet for 50 ms, so bounces
+  // (including the ones on release) never count as extra presses.
+  // Polled buttons call this every poll: only changes count as edges.
+  if (pin_ >= EXPANDER_PIN_BASE) {
+    if (down == down_) return;
+    down_ = down;
   }
+  uint32_t now = millis();
+  bool quiet = now - lastEdgeMs_ >= 50;
+  lastEdgeMs_ = now;
+  if (quiet && down) {
+    pressedAtMs_ = now;
+    pressCount_++;
+  }
+}
+
+bool Button::isDown() const {
+  return pin_ >= EXPANDER_PIN_BASE ? down_ : digitalRead(pin_) == LOW;
 }
 
 bool Button::pressed() {
@@ -288,7 +348,7 @@ bool Button::pressed() {
 
 bool Button::heldFor(uint32_t ms) {
   uint32_t count = pressCount_;
-  if (digitalRead(pin_) != LOW || count == holdHandledCount_) return false;
+  if (!isDown() || count == holdHandledCount_) return false;
   if (millis() - pressedAtMs_ < ms) return false;
   holdHandledCount_ = count;
   return true;

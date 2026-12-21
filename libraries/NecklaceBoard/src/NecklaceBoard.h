@@ -1,6 +1,6 @@
 // Board support for the necklace's round display boards:
 //   - Waveshare ESP32-S3-Touch-LCD-1.85    (360x360 LCD)
-//   - Waveshare ESP32-S3-Touch-AMOLED-1.75 (466x466 AMOLED, not written yet)
+//   - Waveshare ESP32-S3-Touch-AMOLED-1.75 (466x466 AMOLED)
 //
 // The board is chosen by the board selected for the build (the FQBN), so
 // there's no switch to edit: each board's constants (size, pins, ...) are in
@@ -49,8 +49,10 @@ bool readTouch(int16_t &x, int16_t &y);
 // Cuts battery power. On USB power the board keeps running.
 void powerOff();
 
-// A push button (active low). Presses are caught by a GPIO interrupt, so a
-// quick tap is never missed, however long a frame takes.
+// A push button. On a GPIO (active low), presses are caught by an interrupt,
+// so a quick tap is never missed, however long a frame takes. A button on an
+// I/O expander (pin >= EXPANDER_PIN_BASE) is polled by the motion task about
+// every 20 ms instead, so it needs startMotionTask().
 class Button {
  public:
   explicit Button(int pin) : pin_(pin) {}
@@ -62,9 +64,14 @@ class Button {
   // Returns true only once per hold.
   bool heldFor(uint32_t ms);
 
+  // Internal: the button's line changed (down = pressed).
+  void IRAM_ATTR edge(bool down);
+
  private:
   static void IRAM_ATTR onEdge(void *arg);
+  bool isDown() const;
   int pin_;
+  volatile bool down_ = false;  // polled buttons: last state read
   volatile uint32_t pressCount_ = 0;
   volatile uint32_t lastEdgeMs_ = 0;   // any edge, press or release
   volatile uint32_t pressedAtMs_ = 0;
@@ -79,7 +86,7 @@ class Button {
 //
 // Note: after using these, don't draw on the panel through the Arduino_GFX
 // object returned by begin(); its cached address window would be stale.
-constexpr int16_t STRIP_ROWS = 20;  // 360 x 20 x 2 bytes = 14,400 bytes per strip
+constexpr int16_t STRIP_ROWS = 20;  // WIDTH x 20 x 2 bytes: 14,400 bytes per strip at 360, 18,640 at 466
 
 // Fills `pixels` (rows x WIDTH, row-major) for screen rows y0 .. y0 + rows - 1.
 // Pixels are RGB565 in the panel's byte order: convert with panelColor().

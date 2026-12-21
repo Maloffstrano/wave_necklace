@@ -39,5 +39,9 @@ constexpr int32_t DISPLAY_SPI_HZ = 80000000;
 constexpr uint32_t BACKLIGHT_FREQ = 20000;
 constexpr uint8_t BACKLIGHT_BITS = 10;
 constexpr uint16_t BACKLIGHT_MAX = 1 << BACKLIGHT_BITS;  // fully on
+constexpr uint16_t BACKLIGHT_MIN = 10;  // dimmest the hold-to-dim ramp goes (right for a dark room)
+
+// Buttons on expander bits (polled over I2C): none on this board.
+constexpr int EXPANDER_PIN_BASE = 100;
 
 }  // namespace NecklaceBoard

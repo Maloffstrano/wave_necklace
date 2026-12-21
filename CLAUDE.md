@@ -13,9 +13,11 @@ tools/                        convert_waveshare_init.py (regenerates the panel i
 backup/                       factory firmware dump (git-ignored)
 3D/                           Waveshare STEP model + drawings for case design (git-ignored; links in things-I-learned.md)
 ```
-- Each sketch folder has its own `sketch.yaml` (FQBN + port).
+- Each sketch folder has its own `sketch.yaml` (FQBN + port). **ocean_wave defaults to the 1.75 AMOLED** (the pendant). Build it for the 1.85 with
+  `--fqbn esp32:esp32:waveshare_esp32_s3_touch_lcd_185:PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=cdc`. hello_world_test is 1.85 only.
+- **Three boards planned (2026-12-21):** the 1.75 pendant, a second board in a ball-shaped case, and the 1.85 (case to design).
 - Board code goes in NecklaceBoard. Sketches keep only app logic (e.g. brightness levels, drawing).
-- **Two boards (2026-11-24):** the board selected for the build picks the code, no switch to edit. NecklaceBoard.h checks `ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_185` -> board_lcd185.h/.cpp, or `ARDUINO_WAVESHARE_ESP32_S3_TOUCH_AMOLED_143` (the core has no 1.75 entry; this stands in) -> board_amoled175.h/.cpp (still an `#error` stub). Board files hold constants (size, pins, offsets, brightness range) and begin/touch/backlight/power; NecklaceBoard.cpp has the shared IMU, motion task, fast strip path and buttons (helpers in board_internal.h). The 1.85 build warns on serial if an AXP2101 (0x34, AMOLED only) answers.
+- **Two boards (2026-11-24):** the board selected for the build picks the code, no switch to edit. NecklaceBoard.h checks `ARDUINO_WAVESHARE_ESP32_S3_TOUCH_LCD_185` -> board_lcd185.h/.cpp, or `ARDUINO_WAVESHARE_ESP32_S3_TOUCH_AMOLED_143` (the core has no 1.75 entry; this stands in) -> board_amoled175.h/.cpp (working since 2026-12-21; build with `PSRAM=enabled`, which gives OPI). Board files hold constants (size, pins, offsets, brightness range) and begin/touch/backlight/power; NecklaceBoard.cpp has the shared IMU, motion task, fast strip path and buttons (helpers in board_internal.h). The 1.85 build warns on serial if an AXP2101 (0x34, AMOLED only) answers.
 - **Design pixels (ocean_wave/Scale.h):** all tuning is in pixels of the 360 px screen. Physics runs in design px on every board; only rendering (SideView tables, particle dots, pool cell size) and touch/gesture distances are scaled by `SCALE = WIDTH / 360` (exactly 1 on the 1.85). Keep new tuning values in design px.
 - The `~/Documents/Arduino/libraries/NecklaceBoard` symlink must exist on any machine that builds this (recreate after cloning).
 
@@ -41,7 +43,16 @@ backup/                       factory firmware dump (git-ignored)
 - A large `read-flash` at `-b 921600` failed with serial corruption, but the default baud works.
 - Chip: ESP32-S3R8 (8MB PSRAM, OPI), 16MB flash.
 
-## Pinout (from Waveshare wiki; also constants in NecklaceBoard.h)
+## AMOLED 1.75 quirks (2026-12-21; constants in board_amoled175.h)
+- Pins from Waveshare's GitHub (waveshareteam/ESP32-S3-Touch-AMOLED-1.75) and schematic: LCD QSPI CS 12, SCK 38, D0..D3 4-7, RST 39, TE 13; one I2C bus `Wire` SDA 15 / SCL 14 (400 kHz) for CST9217 touch (0x5A, INT 11, RST 40), QMI8658 (0x6B), AXP2101 (0x34), PCF85063, TCA9554 (0x20); BOOT = GPIO0.
+- **Shared I2C bus:** every transaction (including reading bytes out of Wire's buffer) holds `detail::i2cLock()`; Wire's own lock is released before the bytes are read.
+- **Rotation:** CO5300 via Arduino_CO5300 (column offset 6). The panel's native up is 90 degrees off; MADCTL 0x60 (MV|MX) makes it upright with USB-C down, no cost per frame, offsets unchanged. Touch then maps x = 465 - raw_y, y = raw_x. IMU: screen gravity = (ax, ay).
+- **PWR button:** no GPIO; AXP2101 power key, mirrored on TCA9554 P4 (HIGH while pressed). Polled by the motion task every 20 ms (Button with pin >= EXPANDER_PIN_BASE). powerOff() sets AXP2101 reg 0x10 bit 0.
+- **Brightness:** panel command 0x51, 0..255 (sent through the fast path). Dark-theatre minimum chosen by the user: 16 (BACKLIGHT_MIN). Level 3 looks black.
+- 35 FPS on the wave screen (draw ~12 ms, flush ~17 ms, render CPU 15 ms) at DISPLAY_SPI_HZ 80 MHz.
+- The diagnostics screen shows the build date (`__DATE__` of ocean_wave.ino, YYYY-MM-DD).
+
+## Pinout of the LCD 1.85 (from Waveshare wiki; also constants in board_lcd185.h)
 | Function | Pin |
 |---|---|
 | LCD QSPI CS / SCK | 21 / 40 |

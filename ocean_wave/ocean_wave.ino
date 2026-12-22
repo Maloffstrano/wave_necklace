@@ -223,6 +223,12 @@ float peakJoltShown = 0;  // diagnostics: biggest jolt recently (decays)
 // ---- Power (battery level, charging) ----
 PowerStatus power;  // refreshed once a second
 
+// Shows a label, level with the liquid (it turns with a board stood sideways).
+void showLabel(const char *text) {
+  if (poolMode) nameLabel.show(text, pool.downX(), pool.downY());
+  else nameLabel.show(text, water.downX(), water.downY());
+}
+
 void updatePower() {
   static uint32_t last = 0;
   if (last && millis() - last < 1000) return;
@@ -234,7 +240,7 @@ void updatePower() {
     char buf[24];
     if (power.usb) snprintf(buf, sizeof(buf), power.charged ? "Full" : "Charging %d%%", power.percent);
     else snprintf(buf, sizeof(buf), "Battery %d%%", power.percent);
-    nameLabel.show(buf);
+    showLabel(buf);
   }
   // Desk mode while on USB power (charging or full): drips and the odd slosh.
   deskMode = power.known && power.usb;
@@ -424,7 +430,9 @@ void waveFrame(const Motion &m, bool motionOk, float jolt, uint32_t t0) {
 // ============================================================================
 
 // Swipe: the finger travels this far sideways (mostly sideways) soon after
-// landing. A finger that moves at all can't start dimming, so the two
+// landing. "Sideways" is level as the liquid sees it (at right angles to its
+// smoothed down), not the screen's own x: a board stood with the USB-C to one
+// side (on a desk stand) still swipes left/right. A finger that moves at all can't start dimming, so the two
 // gestures never clash.
 const int16_t SWIPE_PX = (int16_t)(80 * SCALE);
 const uint32_t SWIPE_MS = 600;
@@ -455,10 +463,13 @@ void readFinger() {
   uint32_t held = now - fingerDownMs;
   int16_t dx = fingerX - fingerStartX, dy = fingerY - fingerStartY;
   if (abs(dx) > STILL_PX || abs(dy) > STILL_PX) fingerMoved = true;
-  if (!fingerSwiped && held < SWIPE_MS && abs(dx) > SWIPE_PX && abs(dx) > 2 * abs(dy)) {
+  // Along level (right = down turned a quarter: down (0, 1) gives right (1, 0)) and along down.
+  float downX = poolMode ? pool.downX() : water.downX(), downY = poolMode ? pool.downY() : water.downY();
+  float along = dx * downY - dy * downX, across = dx * downX + dy * downY;
+  if (!fingerSwiped && held < SWIPE_MS && fabsf(along) > SWIPE_PX && fabsf(along) > 2 * fabsf(across)) {
     fingerSwiped = true;
-    chooseMaterial(materialIndex + (dx > 0 ? 1 : -1), false);  // right: next, left: previous
-    nameLabel.show(MATERIAL_NAMES[materialIndex]);
+    chooseMaterial(materialIndex + (along > 0 ? 1 : -1), false);  // right: next, left: previous
+    showLabel(MATERIAL_NAMES[materialIndex]);
     settings.putUChar("material", materialIndex);
   }
   if (fingerMoved || held < DIM_HOLD_MS) return;
@@ -495,7 +506,8 @@ void handleButtons() {
 // texts are kept out of git). A tap skips it.
 // ============================================================================
 
-const uint32_t INTRO_CHAR_MS = 250;      // typewriter: one more character (spaces too) this often
+const uint32_t INTRO_CHAR_MS = 250;      // typewriter: one more character this often...
+const uint32_t INTRO_SPACE_MS = 125;     // ...and a space twice as fast (a whole step felt slow)
 const uint32_t INTRO_HOLD_MS = 5000;     // after the last character
 const uint32_t INTRO_FADE_OUT_MS = 800;  // text to black
 const uint32_t INTRO_FADE_IN_MS = 1200;  // black to the liquid at the saved brightness
@@ -553,6 +565,33 @@ void drawIntro(const String &text, int shown) {
   }
 }
 
+// The dedication turned to match the board (stood sideways on a desk, say):
+// the upright text in `hud`, sampled turned about the centre so that its down
+// is (introDx, introDy). Letters get smooth edges from the sampling.
+float introDx = 0, introDy = 1;
+void copyTurnedStrip(uint16_t *pixels, int16_t y0, int16_t rows, void *ctx) {
+  const uint16_t *fb = static_cast<Arduino_Canvas *>(ctx)->getFramebuffer();
+  const float rx = introDy, ry = -introDx, dx = introDx, dy = introDy;  // right = down turned a quarter
+  const float half = WIDTH / 2.0f - 0.5f;
+  auto on = [&](int x, int y) -> int {
+    return (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || !fb[y * WIDTH + x]) ? 0 : 256;
+  };
+  for (int16_t r = 0; r < rows; r++) {
+    float oy = y0 + r - half, ox = -half;
+    float sx = ox * rx + oy * ry + half, sy = ox * dx + oy * dy + half;  // where this row starts in the text
+    uint16_t *out = pixels + (size_t)r * WIDTH;
+    for (int16_t x = 0; x < WIDTH; x++, sx += rx, sy += dx) {
+      int x0 = (int)floorf(sx), yy = (int)floorf(sy);
+      int fx = (int)((sx - x0) * 256), fy = (int)((sy - yy) * 256);
+      int top = on(x0, yy) * (256 - fx) + on(x0 + 1, yy) * fx;
+      int bot = on(x0, yy + 1) * (256 - fx) + on(x0 + 1, yy + 1) * fx;
+      int v = (top * (256 - fy) + bot * fy) >> 16;  // 0..256
+      if (v > 255) v = 255;
+      out[x] = panelColor((uint16_t)(((v >> 3) << 11) | ((v >> 2) << 5) | (v >> 3)));
+    }
+  }
+}
+
 // Waits until `until` (millis), or a tap. Returns true if tapped.
 bool introWait(uint32_t until) {
   int16_t x, y;
@@ -564,6 +603,20 @@ bool introWait(uint32_t until) {
 }
 
 void playIntro(const String &text) {
+  // Which way is down? Lying flat there's no telling: upright, as on the bench.
+  delay(100);  // a few IMU readings
+  Motion m;
+  float jolt;
+  bool turned = false;
+  if (latestMotion(m, jolt)) {
+    float gx = screenGravityX(m), gy = screenGravityY(m), g = sqrtf(gx * gx + gy * gy);
+    if (g > 0.5f) {
+      introDx = gx / g;
+      introDy = gy / g;
+      turned = fabsf(introDx) > 0.02f || introDy < 0;  // more than ~1 degree off upright
+    }
+  }
+  StripRenderer copy = turned ? copyTurnedStrip : copyCanvasStrip;
   NecklaceBoard::setBacklight(BACKLIGHT_MAX);  // full brightness: it's not for the opera
   bool skipped = false;
   int chars = text.length();
@@ -571,8 +624,8 @@ void playIntro(const String &text) {
   uint32_t t = millis();
   for (int shown = 1; shown <= chars && !skipped; shown++) {
     drawIntro(text, shown);
-    drawFrame(copyCanvasStrip, hud);
-    t += INTRO_CHAR_MS;
+    drawFrame(copy, hud);
+    t += text[shown - 1] == ' ' ? INTRO_SPACE_MS : INTRO_CHAR_MS;
     skipped = introWait(t);
   }
   if (!skipped) introWait(millis() + INTRO_HOLD_MS);
@@ -605,9 +658,9 @@ void setup() {
     Serial.println("Canvas allocation failed");
     while (true) delay(1000);
   }
-  if (!nameLabel.begin()) Serial.println("Name label allocation failed (no labels)");
-  water.begin();
+  water.begin();  // first: their tables need the fast internal RAM
   pool.begin();
+  if (!nameLabel.begin()) Serial.println("Name label allocation failed (no labels)");
 
   // Remembered settings (defaults on first boot: water, full brightness).
   settings.begin("necklace", false);
